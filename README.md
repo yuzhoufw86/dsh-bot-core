@@ -166,6 +166,12 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
+下载本次 `v0.3.1` 的预构建源码包：
+
+```bash
+gh release download v0.3.1 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.1.tgz'
+```
+
 ### 2. 装入 DeepSeek Harness
 
 将本仓库作为 **DSH bundle** 安装到你的 DSH profile。仓库包含 `cordis.patch.yml` 与 `package.json#dsh` 元数据；在支持插件管理器的 DSH 中可把本地目录以 `link:` 方式安装，然后由 DSH 加载插件。
