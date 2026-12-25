@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Bot 核心",
+    "description": "实验性的纯宿主核心：按 Bot 隔离的私有记忆、可选的共享 Hindsight 召回、独立的会议记录，以及有边界的私有成长与需宿主投递器才能发送的主动关心队列；尚不是完整的 IM 或界面方案。",
+    "detail": "docs/DETAIL.md"
+  }
+}

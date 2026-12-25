@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Bot core",
+    "description": "Experimental host-only core for scoped Bot identities, private memory, opt-in shared Hindsight recall, separate meeting transcripts, and bounded private growth with an outreach queue that needs a host deliverer. Not yet an end-to-end IM or UI solution.",
+    "detail": "docs/DETAIL.md"
+  }
+}

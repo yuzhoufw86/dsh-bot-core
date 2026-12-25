@@ -1,0 +1,39 @@
+# Local development logs and scratch evidence
+.*.log
+.full-*
+.task-*
+.workspace-*
+.admin-*
+.focused-*
+.hindsight-*
+.policy-*
+.quickcheck*
+.core-*
+.delivery-*
+.botcore-*/
+
+# Local backups, release artifacts, and private research notes
+research/
+*.bak
+*.bak-*
+*.log
+*.orig
+*.rej
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+
+# Runtime state and dependencies
+node_modules/
+.pnpm-store/
+.tmp/
+tmp/
+coverage/
+dist/
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

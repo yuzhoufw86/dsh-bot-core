@@ -1,0 +1,6 @@
+# DSH bundle patch for the host-only Bot core. No production profile or
+# existing channel binding is modified by this file.
+- insert:
+    - id: dsh-bot-core
+      name: dsh-bot-core
+      config: {}

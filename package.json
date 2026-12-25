@@ -1,0 +1,90 @@
+{
+  "name": "dsh-bot-core",
+  "version": "0.3.1",
+  "private": false,
+  "description": "Give every DeepSeek Harness Bot a scoped identity, private memory, native workspace and durable background tasks.",
+  "license": "MIT",
+  "author": "yuzhoufw86",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuzhoufw86/dsh-bot-core.git"
+  },
+  "homepage": "https://github.com/yuzhoufw86/dsh-bot-core#readme",
+  "bugs": {
+    "url": "https://github.com/yuzhoufw86/dsh-bot-core/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh",
+    "bot",
+    "multi-bot",
+    "agent-memory",
+    "workspace",
+    "background-tasks",
+    "feishu"
+  ],
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./store": "./src/store.js",
+    "./service": "./src/service.js",
+    "./hindsight": "./src/hindsight.js",
+    "./meetings": "./src/meetings.js",
+    "./commands": "./src/commands.js",
+    "./growth": "./src/growth.js",
+    "./ownership": "./src/ownership.js",
+    "./lifecycle": "./src/lifecycle.js",
+    "./admin": "./src/admin-rpc.js",
+    "./workspace-bridge": "./src/workspace-bridge.js",
+    "./runtime-store": "./src/runtime-store.js",
+    "./runtime-policy-bridge": "./src/runtime-policy-bridge.js",
+    "./delivery-target-store": "./src/delivery-target-store.js",
+    "./bot-tasks": "./src/bot-tasks.js",
+    "./bot-task-tools": "./src/bot-task-tools.js",
+    "./dsh-schedule-adapter": "./src/dsh-schedule-adapter.js",
+    "./dsh-im-targets": "./src/dsh-im-targets.js",
+    "./dsh-task-delivery": "./src/dsh-task-delivery.js",
+    "./task-host": "./src/task-host.js",
+    "./shared-requirements": "./src/shared-requirements.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "scripts": {
+    "test": "node --test --test-isolation=none test/*.test.js",
+    "smoke:hindsight": "node scripts/hindsight-smoke.mjs"
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": "^0.4.0-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-connection"
+      ]
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "scripts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "test",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ]
+}

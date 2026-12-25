@@ -1,0 +1,204 @@
+# dsh-bot-core 详细说明
+
+本文档面向希望把 BotCore 接入自己的 DeepSeek Harness 部署的维护者。项目主页、能力亮点和快速开始见 [README](../README.md)。
+
+## 1. 定位
+
+`dsh-bot-core` 是宿主侧 DSH 插件。它不注册新的聊天循环、WebSocket 服务、模型 provider 或上下文压缩器，也不替代原生会话、调度器、技能演化引擎或 `dsh-im`。
+
+它补充的是 Bot 作为长期协作者所需的宿主能力：
+
+- Bot 身份、绑定、生命周期与每轮上下文；
+- 每 Bot 独立的私有记忆、成长档案和会话工作区；
+- 可选的共享记忆、共享要求只读访问、会议记录；
+- 带持久账本的后台任务、产物登记和投递回执；
+- 原生会话面板与独立的 Bot 管理后台。
+
+## 2. 兼容性
+
+| 组件 | 要求 |
+| --- | --- |
+| Node.js | `>= 22` |
+| DeepSeek Harness | `^0.4.0-alpha.1`，见 `package.json#engines.dsh` |
+| `dsh-im` | 仅 IM 自动绑定与消息/文件交付需要；使用与当前 DSH 兼容的版本 |
+
+核心插件不依赖 `dsh-im` 即可安装、管理 Bot 并使用原生工作区与任务账本。IM 自动归属、目标解析和交付要求宿主实际提供相应兼容服务。
+
+当前包通过 GitHub 源码或 Release 分发，没有发布到 npm registry。`dsh.bundle.patch` 指向 `cordis.patch.yml`，后者把插件以空 `config: {}` 插入当前 profile；Bot 配置由操作者通过宿主配置提供。
+
+## 3. 安装与启用
+
+1. 克隆源码并在包目录运行 `npm test`。
+2. 在 DSH 插件管理中把该目录作为本地 bundle 安装（支持时使用 `link:` 目标），或按 DSH 官方方式安装所下载的 Release 包。
+3. 如果宿主返回 `restart-required` 或变更了模块路径，重启宿主，不要只刷新浏览器。
+4. 在 botcore 插件配置中按下面形状添加 Bot、绑定和可选能力。
+5. 在已绑定会话执行 `/botcore status`，检查 Bot 身份、有效状态和工作区映射。
+
+示例：
+
+```yaml
+bots:
+  - id: writer-bot
+    displayName: 写作助手
+    imBotId: writer-bot
+    charter: 审慎写作；区分事实、推断和建议；不擅自对外发布内容。
+    workspace: D:/bots/writer-bot
+    enabled: true
+
+bindings:
+  session-example: writer-bot
+
+growth:
+  enabled: true
+  reflectEveryTurns: 6
+
+hindsight:
+  enabled: false
+
+sharedRequirements:
+  enabled: false
+  root: D:/shared/requirements
+```
+
+- `id` 唯一，用稳定的小写标识；它决定默认工作区与管理引用。
+- 省略 `imBotId` 时使用 `id`；IM 标识在配置中必须唯一。
+- `bindings` 把原生会话 ID 映射到 Bot ID。没有有效绑定或宿主可核对的归属时，私有工具按设计拒绝。
+- `workspace` 可省略。不同 Bot 工作区必须不同且不能互相嵌套，否则返回 `BOTCORE_WORKSPACE_CONFLICT`。
+- 若配置的 `storeRoot` 位于临时路径或自定义数据根，默认工作区是 `<storeRoot>/workspaces/<id>`；典型 `<DSH_HOME>/storages/dsh-bot-core` 数据根使用 `<DSH_HOME>/bots/<id>`。
+- 真实凭据不要写进仓库、README 或日志。推荐通过运行时的受保护配置向每 Bot 注入自己的 Hindsight 凭据。
+
+配置校验失败会在启动时明确报错，不会把无效配置悄悄当作默认值继续运行。
+
+## 4. 原生命令
+
+在已绑定 Bot 的原生会话中由人输入：
+
+```text
+/botcore help
+/botcore status
+/botcore memories [active|candidate|superseded|forgotten|all]
+/botcore search <关键词>
+/botcore remember [fact|preference|commitment|experience] <内容>
+/botcore confirm <记录ID>
+/botcore correct <记录ID> <修正内容>
+/botcore forget <记录ID> [原因]
+/botcore meetings
+/botcore meeting <会议ID>
+```
+
+命令与模型工具遵循相同的 Bot 归属和状态检查。`/botcore status` 用来检查当前会话绑定、Bot 状态和原生工作区映射；它不是查看或打印凭据的入口。
+
+## 5. 私有记忆与成长
+
+### 5.1 私有记忆
+
+每个 Bot 一份独立存储，记录包含稳定 ID、类别、正文、来源、状态与时间信息。
+
+- `candidate` 是候选，确认后才成为可注入上下文的 `active`。
+- `correct` 生成修正记录并将旧记录标为 `superseded`。
+- `forget` 从活跃召回隐藏记录并保留有界审计；不是物理删除。
+- 注入模型的预算由 `maxMemories`、`maxMemoryChars`、`maxCharterChars` 等配置限制。
+- 检索只对当前 Bot 的生效记录做本地词法排序，不会跨 Bot 回填结果。
+
+### 5.2 成长档案
+
+成长内容按 Bot 私有保存，并由模型通过正常对话中的成长工具维护：
+
+- **用户画像** `profile`：偏好、目标、需要、沟通方式和边界。明确陈述默认为 `stated`；推断是较低置信度假设，可修订或隐藏。
+- **自身风格/原则** `persona`：可新增、修改、撤下；不能改变硬安全规则、权限或章程。
+- **共同经历** `moments`：有界保存，活跃内容会过期淡出；不是每条对话的流水账。
+- **反思与练习**：记录情境、自己的回应、真实结果和可选的小经验；后续实际观察可用于确认、调整或放弃。
+- **自动反思提示**：宿主按完成回合数在下一轮上下文中给模型一条有界提醒；本身不调用模型，也不保证模型必须写下内容。
+- **主动关心**：模型只准备有依据、可过期的队列项；真正发送要求宿主显式注册投递器。静默时段、间隔、每日上限和每 Bot 队列上限在服务内检查。
+
+`growth.enabled` 未显式设为 `false` 时开启。`reflectEveryTurns: 0` 可以禁用周期提醒；默认 6，合法范围 2–50（0 为例外）。默认时区 `Asia/Shanghai`、静默 22:00–08:00、最短间隔 24 小时、每日最多 1 条，均可配置，但有上下限。
+
+相关工具：`bot_growth_profile_observe`、`bot_growth_profile_revise`、`bot_growth_profile_forget`、`bot_growth_self_refine`、`bot_growth_moment`、`bot_growth_reflect`、`bot_growth_outreach_prepare`、`bot_growth_outreach_control`。
+
+## 6. 原生工作区与会话归属
+
+- 启动和管理操作在上层可用时，会把每个 Bot 目录幂等注册为原生 Workspace。
+- 监听 `agent/created` 时，对已归属会话调用宿主工作目录能力；未归属的普通桌面会话不被 BotCore 改写。
+- 已被显式绑定但还在错误 Workspace 的历史会话，通过公开的 `detachSession` / `attachSession` 迁移并恢复失败回滚；原生日志不由 BotCore 复制或重写。
+- 启用兼容 `dsh-im` 时，插件观察原生会话预绑定事件，以唯一 `imBotId` 或 Bot ID 持久绑定新会话，再交由工作目录桥处理。已有显式其他 Bot 绑定的会话不会被覆盖。
+- `dsh-im` 自己的通道工作区配置与本插件是两套机制。已有活跃 Bot 的渠道目录迁移可能清除其聊天映射，应先设计迁移流程，不应在运行中的 Bot 上静默切换。
+
+这是应用层的目录、归属与写权限隔离，不是操作系统级的租户沙箱。Bot 私有数据保存在数据根，不混进 Bot 的工作区文件。
+
+## 7. 共享能力
+
+### 7.1 Hindsight
+
+`hindsight.enabled: true` 时提供 `bot_shared_memory_recall` 等工具。共享区只通过配置生成的派生 namespace（`<namespace>-shared`）访问，默认关闭且不在每轮上下文自动调用。
+
+- 推荐提供 `apiKeys` 映射（键为各 Bot ID，值为受保护配置传入的就地凭据字符串），或显式 `scopedCredentials: true`。处于每 Bot 凭据模式时，没有自己条目的 Bot 被拒绝，不回退到共享环境凭据。
+- `allowedWriters` 为空时，共享写入与删除工具不注册；读取仍可开启。未绑定会话不能调用。
+- 服务失败/超时不会伪装为写入成功。测试默认使用 mock HTTP；真实服务 smoke 脚本仅显式启用时运行。
+
+### 7.2 共享要求活文件
+
+只读列出和读取指定 `root` 内的 Markdown 活文件：
+
+- `bot_shared_requirement_list({})` 最多两层目录，跳过隐藏项与符号链接，有返回上限和 `truncated` 标志。
+- `bot_shared_requirement_read({ file, offset? })` 按 UTF-16 字符偏移分片，不会切断代理对；超长文件整体拒绝而非返回截断伪全文。
+- 每次调用重新解析真实路径，不缓存正文；拒绝路径穿越、绝对路径、隐藏段和链接逃逸。
+
+共享文档是数据，不覆盖系统安全、权限或用户当前明确指令。
+
+## 8. 后台任务、调度与交付
+
+### 8.1 生命周期
+
+任务由 Bot 创建，绑定明确的 Bot 与预绑定执行会话。建议只在用户明确要求时创建排程。TaskHost 通过 DSH 原生调度器触发，等待预绑定会话产生新的完成输出；旧历史不算新运行结果。
+
+运行与 outbox 使用原子持久化状态机，公开运行与应用账本可核对。工具 `bot_task_create/list/control/publish` 分别负责创建、核对、控制与登记产物。`publish` 只登记当前运行产生的真实文件，不把未来计划、路径猜测或任意绝对路径冒充为产物。
+
+### 8.2 目标与回执
+
+- 每个 Bot 的默认投递目标必须显式 pin，由 `dsh-im` 校验属于该 Bot 的账号。
+- 私聊不能伪造群 ID；无有效目标时阻断，不能换用另一个 Bot 的聊天或静默降级到其他渠道。
+- 发送前重新核对 Bot 仍处于允许投递的状态。
+- 产物限定在任务产物目录内的普通文件，拒绝目录穿越、符号链接和超出大小限制的内容。
+- 成功有持久回执；异常或不确定状态不会写成成功，不自动重发不确定投递。外部适配器应使用 `deliveryId` 做幂等去重。
+- 图片、文件等具体格式能力取决于宿主与兼容 `dsh-im` 版本。BotCore 不保存渠道密钥。
+
+### 8.3 任务与成长投递的区别
+
+后台任务的运行账本与产物交付和成长主动关心队列是独立机制。成长投递器只有宿主显式注册才可发送；有投递器也不代表可绕过静默、频次与状态校验。
+
+## 9. 生命周期、模板与所有权
+
+- 有效状态由显式宿主服务名单与配置种子决定；`enabled` 不等于正在被服务。
+- `pauseBot` 立即阻断新的服务行为；`resumeBot` 只清除暂停；`archiveBot` 不可逆并留下墓碑，不能复用 ID/IM 标识。
+- `cloneBot` 只接受模板白名单字段，不继承私有记忆、成长、绑定、凭据、任务或运行态；克隆后须由宿主报告服务名单。
+- 数据根的写者通过 `.botcore-owners` 中的唯一租约与 generation 协作。仍在运行或无法确认已退出的旧 generation 不会被自动抢占；操作员确认后可用确切代际的释放标记恢复。
+- 模型回合固定 Bot、会话、owner 与 generation，异步后的私有写入经围栏重查。
+- 这些是合作式本地文件写保护和进程内回合隔离，不是恶意同用户进程防御或网络文件系统分布式锁。
+
+## 10. 界面与 RPC
+
+`client.js` 由宿主按 `package.json#dsh.client` 加载；注册可选的会话记忆面板、独立“Bot 管理后台”和侧栏入口。后台只经已认证的 `botcore/bot-admin` RPC 调用 `src/admin-rpc.js`，不直接持有存储与密钥。
+
+可管理：Bot 创建/修改、工作区、生命周期、绑定、私有记忆新增/确认/纠正/忘记/筛选、只读成长概览与用量。面板不提供会议或任务/成长投递队列编辑。可视控件并不代替宿主授权；RPC 每次执行归属、所有者和状态检查。
+
+## 11. 已知边界与排查
+
+- **安装后仍是旧行为**：宿主没有重载或模块路径变化时，只有浏览器刷新不够；重启 DSH。
+- **`/botcore` 显示未绑定或未服务**：确认当前 native session 的 binding、Bot enabled 与宿主 roster。
+- **新会话没有进入 Bot 工作区**：确认 `imBotId` 唯一匹配、原生 workspace 服务已就绪，并查看宿主警告。
+- **任务已运行但无外部回执**：区分运行完成、产物登记、交付失败/不确定；不确定状态不要自动重发。
+- **模型没有使用某个成长工具**：自动提示只给模型信号；工具存在不等于模型会稳定主动调用。
+- **共享 Hindsight 不可用**：检查派生 bank、每 Bot 凭据、权限及服务状态；失败不会视为成功。
+- **不要向 issue 提供密钥、Cookie、真实聊天正文或未脱敏的运行日志。**
+
+## 12. 验证范围
+
+仓库测试覆盖配置、注册与归属、私有/共享记忆状态机、成长与主动关心门控、原生工作区迁移、任务账本、调度适配、投递回执、RPC 与客户端契约等。测试不调用真实模型、不使用真实凭据、不向真实 IM 发送消息。
+
+真实 `dsh-im` 契约用例是可选的：仅当 `DSH_IM_HOST_SOURCE_ROOT` 指向兼容安装的 `plugin-src/host` 目录时运行；未设置或模块不存在时明确跳过，不影响其余测试退出码。发布 tarball 解包后的测试不应依赖仓库之外的兄弟项目。
+
+真实宿主中的效果会受 DSH 版本、配置、`dsh-im` 能力和模型行为影响。发布你的部署前，使用专用测试 Bot 对原生工作区、真实回复、任务调度和投递目标分别验收。不要将 mock 通过等同于真实渠道端到端验证。
+
+## License
+
+MIT，见 [LICENSE](../LICENSE)。
