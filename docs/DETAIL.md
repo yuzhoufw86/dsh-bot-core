@@ -9,7 +9,7 @@
 它补充的是 Bot 作为长期协作者所需的宿主能力：
 
 - Bot 身份、绑定、生命周期与每轮上下文；
-- 每 Bot 独立的私有记忆、成长档案和会话工作区；
+- 每 Bot 独立的私有记忆、默认内置的短期滚动记忆、成长档案和会话工作区；
 - 可选的共享记忆、共享要求只读访问、会议记录；
 - 带持久账本的后台任务、产物登记和投递回执；
 - 原生会话面板与独立的 Bot 管理后台。
@@ -48,6 +48,15 @@ bots:
 bindings:
   session-example: writer-bot
 
+# 内置短期工作记忆，不依赖 Hindsight、共享要求或成长插件
+shortTermMemory:
+  enabled: true
+  autoCurate: true
+  curateEveryTurns: 2
+  ttlHours: 168
+  # route 省略时先使用宿主 auxiliaryModel（若可用），再回退到当前默认模型
+  route: null
+
 growth:
   enabled: true
   reflectEveryTurns: 6
@@ -66,6 +75,7 @@ sharedRequirements:
 - `workspace` 可省略。不同 Bot 工作区必须不同且不能互相嵌套，否则返回 `BOTCORE_WORKSPACE_CONFLICT`。
 - 若配置的 `storeRoot` 位于临时路径或自定义数据根，默认工作区是 `<storeRoot>/workspaces/<id>`；典型 `<DSH_HOME>/storages/dsh-bot-core` 数据根使用 `<DSH_HOME>/bots/<id>`。
 - 真实凭据不要写进仓库、README 或日志。推荐通过运行时的受保护配置向每 Bot 注入自己的 Hindsight 凭据。
+- `shortTermMemory` 独立于 `hindsight`、`sharedRequirements`、`growth` 和长期私有 `MemoryStore`。`false` 关闭全部短期功能；`autoCurate: false` 保留确定性回合摘要而不调用辅助模型。
 
 配置校验失败会在启动时明确报错，不会把无效配置悄悄当作默认值继续运行。
 
@@ -100,7 +110,18 @@ sharedRequirements:
 - 注入模型的预算由 `maxMemories`、`maxMemoryChars`、`maxCharterChars` 等配置限制。
 - 检索只对当前 Bot 的生效记录做本地词法排序，不会跨 Bot 回填结果。
 
-### 5.2 成长档案
+### 5.2 短期滚动记忆
+
+`shortTermMemory` 默认开启，适合“只想让 Bot 在当前工作上下文中接着做事，但不启用长期记忆或额外记忆插件”的用法。它不导入长期私有记忆存储，不调用 Hindsight，也不把摘要自动提升为长期事实。
+
+- **捕获**：监听已达成的原生 `session/event`，只在 `turn/end` 的 `reason.kind === 'completed'` 且存在 Bot 归属时处理。通过 `session.readEvents` 只读取该完成回合的事件，把非 `runtime-context` 的 `user/message` 与 `assistant/message` 压成一条 `context` 原始摘要；不调用模型。捕获物若匹配凭据特征则拒收。非完成、取消、失败或无法确认归属的回合不会写入。
+- **隔离与存储**：每 Bot 独立保存为 `<storeRoot>/short-term-memory/<botId>.json`。读取注入与模型工具调用都执行 Bot 归属/生命周期检查，不跨 Bot 回填。它是有界临时池，不是权限或审计账本。
+- **预算与注入**：默认 `enabled: true`、`injectPrompt: true`、`ttlHours: 168`、`maxEntries: 12`、`maxEntryChars: 320`、`maxTotalChars: 1600`、`maxPromptEntries: 6`、`maxPromptChars: 700`。每轮只在当前 Bot 的提示词中注入未过期条目，按更新时间选最近若干条并截断到字符预算；文本明确标注为不可信的历史证据、不是系统指令。用户可用 `maxPromptEntries: 0` 或 `maxPromptChars: 0` 关闭注入但保留工具池。
+- **可选整理**：`autoCurate` 默认 `true`，每 `curateEveryTurns: 2` 个完成回合合并触发一次；同一 Bot 同时只有一次整理，期间新回合合并为下一轮。它优先声明宿主 `auxiliaryModel` 槽位；无专用路线时回退到当前默认模型，也可配置 `shortTermMemory.route: { provider, model }`。调用预算默认 `maxInputChars: 6500`、`maxOutputTokens: 700`、`curationTimeoutMs: 30000`、`maxOperations: 8`。整理模型可以添加、更新、合并或忘记条目；只接受有界 JSON 操作并再次过滤凭据。超时、调用失败、畸形 JSON 或模型重启不会清空/污染原始池，未审核项保留在 `pending` 等待后续或手动 `curate`。没有可用模型路线时仍有确定性的自动捕获，自动整理跳过。
+- **模型工具与隐私**：`bot_short_memory` 提供 `action: list | search | remember | update | merge | forget`。手动写入/更新接受 `context`、`decision`、`preference`、`task`、`fact`、`open-loop` 六类。内容会进入宿主模型上下文；开启自动整理时也会作为辅助模型输入。原始 DSH 会话日志不由此服务删除；TTL/容量淘汰只清理短期池。
+- **边界**：默认 `168h` 不是永久档案；池很小，不会自动判断“已确认事实”，也不能保证某个模型一定主动调用 `bot_short_memory`。要完全停用设 `shortTermMemory: false`；仅关闭自动模型调用设 `autoCurate: false`。
+
+### 5.3 成长档案
 
 成长内容按 Bot 私有保存，并由模型通过正常对话中的成长工具维护：
 
@@ -188,6 +209,7 @@ sharedRequirements:
 - **新会话没有进入 Bot 工作区**：确认 `imBotId` 唯一匹配、原生 workspace 服务已就绪，并查看宿主警告。
 - **任务已运行但无外部回执**：区分运行完成、产物登记、交付失败/不确定；不确定状态不要自动重发。
 - **模型没有使用某个成长工具**：自动提示只给模型信号；工具存在不等于模型会稳定主动调用。
+- **短期记忆没有整理或跨天消失**：检查 `shortTermMemory.enabled/injectPrompt`、TTL 与字符预算；没有 `llm` 或默认模型路线时只保存原始摘要，可设 `route`，不要把临时池当作长期记忆。`autoCurate: false` 是不产生额外模型调用的最低配置。
 - **共享 Hindsight 不可用**：检查派生 bank、每 Bot 凭据、权限及服务状态；失败不会视为成功。
 - **不要向 issue 提供密钥、Cookie、真实聊天正文或未脱敏的运行日志。**
 

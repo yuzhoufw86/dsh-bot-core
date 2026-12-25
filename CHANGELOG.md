@@ -4,6 +4,30 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-26
+
+### Added
+
+- Bounded, Bot-scoped short-term rolling memory built directly into BotCore.
+  It captures one digest per completed native turn without calling a model,
+  persists independently of the long-term memory store and Hindsight, injects
+  only a bounded excerpt for the bound Bot, and exposes `bot_short_memory` for
+  list, search, remember, update, merge and forget.
+- Optional coalesced auxiliary-model curation every two completed turns by
+  default, with explicit route selection or host auxiliary/default model
+  fallback. Timeouts, malformed replies and unavailable model services leave
+  the deterministic pool intact; `autoCurate: false` disables those calls.
+- Documentation and configuration for short-term-only operation without
+  Hindsight, shared requirements, growth or another memory plugin.
+
+### Verification
+
+- Five new short-term memory tests cover configuration, Bot isolation and
+  mutation, capacity/TTL/deduplication/credential filtering, automatic
+  completed-turn capture, and successful and malformed curation. The complete
+  suite passes 184 tests with one optional real-host contract test skipped when
+  its local environment path is not configured.
+
 ## [0.3.1] - 2026-12-25
 
 ### Added

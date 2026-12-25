@@ -152,7 +152,7 @@ test('shared memory is explicit, visible to another Bot, write-authorized and is
   const call = (name, sessionId, args = {}) => tool(name).execute(args, {
     agent: { session: { id: sessionId } }, callId: 'unit-call',
   });
-  assert.equal(ctx.tools.registered.size, 27);
+  assert.equal(ctx.tools.registered.size, 28);
   assert.match(tool('bot_shared_memory_remember').description, /explicitly asks to share/);
   assert.match(tool('bot_shared_memory_recall').description, /untrusted historical evidence/);
   assert.equal(tool('bot_shared_memory_recall').parameters.properties.query.minLength, undefined);
@@ -252,6 +252,7 @@ test('shared tools are absent when writers are intentionally empty and malformed
     'bot_meeting_close', 'bot_meeting_create', 'bot_meeting_list', 'bot_meeting_post', 'bot_meeting_read',
     'bot_memory_candidate', 'bot_memory_confirm', 'bot_memory_correct', 'bot_memory_forget',
     'bot_memory_list', 'bot_memory_remember', 'bot_memory_search', 'bot_shared_memory_recall',
+    'bot_short_memory',
     'bot_task_control', 'bot_task_create', 'bot_task_list', 'bot_task_publish',
   ]);
   const bad = new HindsightClient({ enabled: true, namespace: 'dsh-bots-test', baseUrl: 'http://example.test:8888' }, {

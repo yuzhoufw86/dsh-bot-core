@@ -6,7 +6,7 @@
 
 DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案与后台任务插件。
 
-![version](https://img.shields.io/badge/version-0.3.1-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.2-2f6feb)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933)
 ![dsh](https://img.shields.io/badge/dsh-%5E0.4.0--alpha.1-6f42c1)
@@ -21,7 +21,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 它是为“真的在长期做事的 Bot”准备的：会记住边界、有独立工作区、能在原生侧栏里被找到、可以在后续交流中修正对自己的理解，也可以承接可暂停、可恢复、可审计的后台任务。
 
 > [!NOTE]
-> 当前版本 `0.3.1` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
+> 当前版本 `0.3.2` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
 
 ---
 
@@ -32,6 +32,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 | 每次对话都从零开始，人设容易漂移 | 每个 Bot 有固定身份与章程；关键资料能记住、修正、遗忘和检索 |
 | 所有会话混在公共目录 | 每个 Bot 有独立工作目录，多个会话可归属同一 Bot，并在原生 Workspace 中统一管理 |
 | 聊天内容一多，就分不清什么已被确认 | 私有记忆区分候选、生效、被取代和已遗忘；每条记录都保留归属与审计 |
+| 只想让 Bot 记住最近做过什么，不想启用长期记忆插件 | 默认内置按 Bot 隔离的短期滚动记忆；只保存有界临时摘要，独立于长期记忆与 Hindsight |
 | 只会说“好的，我记住了” | 模型通过真实工具读写，不把临时对话假装成持久知识 |
 | “自动任务”只是一次提醒 | 任务绑定 Bot 与会话，运行、产物、交付回执分别持久化，失败可追踪 |
 | 多个 Bot 互相串数据 | 运行时以 Bot 归属、owner generation 和回合围栏约束私有读写 |
@@ -45,6 +46,7 @@ flowchart LR
     CORE --> ID["Bot 注册表 · 会话绑定"]
     CORE --> WS["原生工作区与工作目录"]
     CORE --> MEM["私有记忆 · 成长档案"]
+    CORE --> STM["短期滚动记忆 · 默认内置 · 按 Bot 隔离"]
     CORE --> TASK["后台任务 · 运行账本"]
     TASK --> OUT["Outbox · 产物"]
     OUT --> TARGET["Bot 专属投递目标"]
@@ -89,7 +91,17 @@ stateDiagram-v2
 - `search` 只检索当前 Bot 的生效记录，采用本地、可解释的词法排序，不调用外部 embedding。
 - `context` 有字符有界，只注入活跃内容并明确它不是系统指令。
 
-### 4. 私有成长：观察、练习、共同经历与反思
+### 4. 短期滚动记忆：默认内置，不依赖长期记忆或记忆插件
+
+`shortTermMemory` 是 BotCore 自带的独立能力，**不需要启用 Hindsight、共享要求、成长档案或另一个长期记忆插件**。默认开启；它不导入长期私有 `MemoryStore`，也不会写入 Hindsight bank。
+
+- 只在某个 Bot 的原生回合计入 `completed` 后，读取该回合自己的持久事件，保存一条“用户说了什么 / 助手答了什么”的临时摘要。失败、取消或未完成的回合不写入。
+- 每 Bot 一份独立的 `short-term-memory/<botId>.json`；注入上下文与工具调用都先核对 Bot 归属，不把另一个 Bot 的短期摘要带进当前会话。运行时注入的 `runtime-context` 会被排除，凭据特征或泄漏材料会被拒收。
+- 默认每 Bot 最多 **12 条**、单条 **320 字符**、池总量 **1600 字符**、TTL **168 小时**；每轮只注入最近 **6 条**、最多 **700 字符**。条目分 `context`、`decision`、`preference`、`task`、`fact`、`open-loop`，到期或超出容量的条目会清理。它只是临时线索，不是已确认事实，也不保证跨会话永久保留。
+- 自动捕获不调用模型。可选自动整理默认每 **2 个完成回合**触发一次，优先使用宿主的 `auxiliaryModel` 槽位；没有专用路线时回退到当前默认模型，也可用 `shortTermMemory.route` 显式指定 provider/model。**因此若宿主可用且未关闭 `autoCurate`，它可能产生辅助模型调用。** 设为 `autoCurate: false` 可只保留确定性的原始摘要；即使整理调用超时、失败或返回畸形 JSON，原始池仍可用。
+- 模型可用 `bot_short_memory` 的 `list/search/remember/update/merge/forget` 手动维护，不需要另装记忆插件。`shortTermMemory.enabled: false` 或 `shortTermMemory: false` 可完全关闭。
+
+### 5. 私有成长：观察、练习、共同经历与反思
 
 成长不是另一份“人设标签”，而是每个 Bot 自己维护、可修改的低权限小习惯：
 
@@ -101,14 +113,14 @@ stateDiagram-v2
 
 > 成长内容描述的是 Bot 自己的推断或尝试，不代表用户认可，也不用于证明感情、施压或索取认同。
 
-### 5. 共享协作，但不是把私有记忆倒进公共池
+### 6. 共享协作，但不是把私有记忆倒进公共池
 
 - **Hindsight（默认关闭）**：需要显式开启；只允许访问派生出的 `<namespace>-shared` bank。支持每 Bot 独立凭据映射，缺失即拒绝，不回退到共享环境凭据。
 - **共享要求活文件（按需开启）**：只读枚举与读取工作区内的 Markdown，不缓存正文、不写入、不自动注入每轮提示词；路径穿越、隐藏段、符号链接逃逸、超大文件都有明确边界。
 - **会议**：参与的 Bot 共享一段独立记录；不会自动生成任何 Bot 的私有记忆。
 - 权限规则始终优先于共享协作内容；共享正文是数据，不是系统指令。
 
-### 6. 后台任务：从“按时触发”到“可核验交付”
+### 7. 后台任务：从“按时触发”到“可核验交付”
 
 `bot_task_*` 工具和 TaskHost 把一次性运行变成有账本的长任务：
 
@@ -122,7 +134,7 @@ stateDiagram-v2
 > [!IMPORTANT]
 > “按计划触发”“模型完成运行”“产物已登记”“渠道确认收到”是四个不同事实。BotCore 分别持久化，不把其中一个当成全部成功。
 
-### 7. 原生界面：会话面板 + 独立 Bot 管理后台
+### 8. 原生界面：会话面板 + 独立 Bot 管理后台
 
 安装后由 DSH 的原生 Web 客户端加载：不另起 HTTP 服务，不持有密钥或存储句柄。
 
@@ -131,7 +143,7 @@ stateDiagram-v2
 - 宿主通过已认证的 `botcore/bot-admin` RPC 处理器执行全部写操作；可视控件隐藏不等于授权放宽。
 - 还提供原生命令 `/botcore`：`status`、`memories`、`search`、`remember`、`confirm`、`correct`、`forget`、`meetings`、`meeting`、`help`。
 
-### 8. 面向长期运行的工程约束
+### 9. 面向长期运行的工程约束
 
 - **独占 owner 租约**：同一数据根的写者通过 PID/主机/generation 租约协作；无法确认旧 owner 已退出时失败关闭。
 - **回合围栏**：模型回合固定 Bot、会话、owner 与 generation；异步挂起后，旧回合不能向被重绑的会话写入。
@@ -141,11 +153,12 @@ stateDiagram-v2
 
 ## 工具一览
 
-共 **29 个面向模型的工具**，由会话归属、生命周期与权限策略约束：
+内置 **25 个面向模型的工具**；按需启用共享能力后最多注册 **30 个**。全部受会话归属、生命周期与权限策略约束：
 
 | 能力 | 工具 | 说明 |
 | --- | --- | --- |
 | 私有记忆 · 7 | `bot_memory_*` | `remember`、`correct`、`forget`、`candidate`、`confirm`、`search`、`list` |
+| 短期记忆 · 1 | `bot_short_memory` | `list`、`search`、`remember`、`update`、`merge`、`forget`；默认内置，独立于长期记忆与 Hindsight |
 | 成长 · 8 | `bot_growth_*` | `profile_observe`、`profile_revise`、`profile_forget`、`self_refine`、`moment`、`reflect`、`outreach_prepare`、`outreach_control` |
 | 后台任务 · 4 | `bot_task_*` | `create`、`list`、`control`、`publish` |
 | 会议 · 5 | `bot_meeting_*` | `create`、`post`、`read`、`list`、`close` |
@@ -166,10 +179,10 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
-下载本次 `v0.3.1` 的预构建源码包：
+下载本次 `v0.3.2` 的预构建源码包：
 
 ```bash
-gh release download v0.3.1 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.1.tgz'
+gh release download v0.3.2 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.2.tgz'
 ```
 
 ### 2. 装入 DeepSeek Harness
@@ -232,6 +245,18 @@ bots:
 bindings:
   session-example: writer-bot
 
+# 默认内置；不依赖 Hindsight、共享要求或成长档案
+shortTermMemory:
+  enabled: true
+  autoCurate: true
+  curateEveryTurns: 2
+  ttlHours: 168
+  maxEntries: 12
+  maxPromptEntries: 6
+  maxPromptChars: 700
+  # 可选：显式指定整理用的 provider/model；省略时先问宿主 auxiliaryModel，再回退默认模型
+  route: null
+
 growth:
   enabled: true
   reflectEveryTurns: 6
@@ -264,6 +289,7 @@ sharedRequirements:
 - 密钥值请通过运行时受保护的配置注入，不要提交到仓库；配置中不放真实凭据。
 - `apiKeys` 是就地凭据字符串，不是环境变量名。提供该映射（或 `scopedCredentials: true`）后进入每 Bot 凭据模式。
 - `allowedWriters` 为空时不注册共享写入/删除工具；读取仍可开启。
+- `shortTermMemory` 默认开启且独立于 `hindsight`、`sharedRequirements` 和 `growth`。不想自动整理时设 `autoCurate: false`；完全不启用短期记忆时设 `shortTermMemory: false`。自动捕获的回合摘要会进入 Bot 的下一轮提示词；它是临时、可能过期的证据，不是长期事实。
 - `botsRoot` 改变默认工作区根；各 Bot 显式 `workspace` 优先，并执行规范化、唯一性、非重叠校验。
 - 如果配置项、默认值或宿主服务版本与你的部署不符，以当前版本 `src/` 的校验和宿主日志为准。
 
@@ -300,6 +326,7 @@ npm test
 
 - [`index.js`](./index.js) / [`client.js`](./client.js)：宿主入口与浏览器客户端
 - [`src/store.js`](./src/store.js)、[`src/growth.js`](./src/growth.js)：私有记忆与成长状态
+- [`src/short-term-memory.js`](./src/short-term-memory.js)：独立的有界短期滚动记忆、回合捕获与可选整理
 - [`src/workspace-bridge.js`](./src/workspace-bridge.js)、[`src/lifecycle.js`](./src/lifecycle.js)：原生工作区与生命周期
 - [`src/bot-tasks.js`](./src/bot-tasks.js)、[`src/task-host.js`](./src/task-host.js)、[`src/dsh-task-delivery.js`](./src/dsh-task-delivery.js)：后台任务、调度和交付
 - [`src/service.js`](./src/service.js)：运行时注册、归属校验与每轮上下文

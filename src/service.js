@@ -17,6 +17,11 @@ import { SharedRequirements, resolveSharedRequirementsConfig } from './shared-re
 import { createBotTaskToolDefinitions } from './bot-task-tools.js';
 import { BotDeliveryTargetStore } from './delivery-target-store.js';
 import { BotTaskHost } from './task-host.js';
+import {
+  ShortTermMemoryService,
+  resolveShortTermMemoryConfig,
+  SHORT_TERM_MEMORY_KINDS,
+} from './short-term-memory.js';
 
 const DEFAULT_PROMPT_ORDER = 900;
 const DEFAULT_MAX_MEMORY_CHARS = 1200;
@@ -162,6 +167,7 @@ export function resolveConfig(raw = {}) {
     hindsight: resolveHindsightConfig(input.hindsight, { knownBotIds: [...seenIds] }),
     growth: resolveGrowthConfig(input.growth),
     sharedRequirements: resolveSharedRequirementsConfig(input.sharedRequirements),
+    shortTermMemory: resolveShortTermMemoryConfig(input.shortTermMemory),
   };
 }
 
@@ -251,6 +257,17 @@ export class BotCore {
     });
     this._runtimePolicyBridgeFactory = runtimePolicyBridge;
     this.growth = new GrowthService({ store: this.store, bots: this.config.bots, config: this.config.growth, clock, logger: this.logger });
+    this.shortTermMemory = this.config.shortTermMemory.enabled
+      ? new ShortTermMemoryService({
+        root: this.runtime.root,
+        bots: this.config.bots,
+        config: this.config.shortTermMemory,
+        ctx,
+        clock,
+        logger: this.logger,
+        guard: () => this.#assertRunning(),
+      })
+      : null;
   }
 
   now() {
@@ -292,6 +309,27 @@ export class BotCore {
       try { this.#configuredBot(botId); return true; } catch { return false; }
     });
     this.growth.start();
+    if (this.shortTermMemory && typeof this.ctx?.on === 'function') {
+      try {
+        // Durable completed-turn observation only. Auxiliary consolidation is
+        // coalesced in the background and never blocks or extends the turn.
+        const dispose = this.shortTermMemory.observe((session) => {
+          try {
+            const sessionId = session?.id;
+            if (typeof sessionId !== 'string') return null;
+            const bot = this.botForSession(sessionId);
+            if (!bot || bot.enabled !== true) return null;
+            const status = this.lifecycle.status(bot.id);
+            return status.served && status.admission ? bot.id : null;
+          } catch {
+            return null;
+          }
+        });
+        if (typeof dispose === 'function') this.disposers.push(dispose);
+      } catch (error) {
+        this.logger?.warn?.('[bot-core] optional short-term memory observer unavailable:', error?.message ?? error);
+      }
+    }
     if (typeof this.ctx?.on === 'function') {
       try {
         // Count completed native turns for a private reflection cue. This is a
@@ -393,6 +431,7 @@ export class BotCore {
     this._workspaceBridge = null;
     try { this._runtimePolicyBridge?.dispose(); } catch (error) { this.logger?.warn?.('[bot-core] runtime policy bridge disposal warning:', error?.message ?? error); }
     this._runtimePolicyBridge = null;
+    try { this.shortTermMemory?.stop(); } catch (error) { this.logger?.warn?.('[bot-core] short-term memory disposal warning:', error?.message ?? error); }
     this.growth.stop();
     for (const dispose of this.disposers.splice(0).reverse()) {
       try {
@@ -1038,10 +1077,17 @@ export class BotCore {
       this.logger?.warn?.('[bot-core] private growth context unavailable:', error?.message ?? error);
       growthText = '\n### Private growth unavailable this turn\nDo not invent profile or personality details.\n';
     }
-    if (parts.length === 0 && !growthText) return '';
+    let shortTermText = '';
+    try {
+      shortTermText = this.shortTermMemory?.renderPromptSync(bot.id) ?? '';
+    } catch (error) {
+      this.logger?.warn?.('[bot-core] short-term memory context unavailable:', error?.message ?? error);
+      shortTermText = '';
+    }
+    if (parts.length === 0 && !growthText && !shortTermText) return '';
     let result = parts.length ? `${heading}${parts.join('')}` : '';
     if (result.length > this.config.maxMemoryChars + heading.length) result = result.slice(0, this.config.maxMemoryChars + heading.length);
-    result += growthText;
+    result += growthText + shortTermText;
     return result;
   }
 
@@ -1377,6 +1423,26 @@ export class BotCore {
         },
       },
     );
+    if (this.shortTermMemory) {
+      definitions.push({
+        name: 'bot_short_memory',
+        description: `Maintain this Bot's bounded, temporary cross-session working-memory pool. ${bound} It is distinct from durable private memories, private growth, and shared Hindsight. Use it proactively to search/recall relevant temporary context, or to remember/update/merge/forget entries as the conversation evolves. The full pool is small; do not dump the whole conversation into it. Never store credentials, secrets, raw tool dumps, or whole transcripts. Forgotten pool entries become non-recallable here immediately, but native DSH logs and durable memory layers are not physically erased.`,
+        parameters: {
+          type: 'object', additionalProperties: false,
+          properties: {
+            action: { type: 'string', enum: ['list', 'search', 'remember', 'update', 'merge', 'forget'] },
+            query: { type: 'string', description: 'Search terms for action=search.' },
+            memoryId: { type: 'string', description: 'Entry id for action=update or forget.' },
+            memoryIds: { type: 'array', minItems: 2, maxItems: 8, items: { type: 'string' }, description: 'Two or more entry ids for action=merge.' },
+            text: { type: 'string', description: 'Concise statement for remember, update, or merge; not a transcript.' },
+            kind: { type: 'string', enum: [...SHORT_TERM_MEMORY_KINDS] },
+            reason: { type: 'string', description: 'Optional short reason, especially for merge or forget; no secrets.' },
+            limit: { type: 'integer', minimum: 1, maximum: 50 },
+          },
+          required: ['action'],
+        },
+      });
+    }
     const coreDefinitions = definitions.map((schema) => ({
       ...schema,
       output,
@@ -1415,6 +1481,45 @@ export class BotCore {
             const memories = await this.listMemories(bot.id, args.status ?? 'active', args.limit);
             const report = memories.length ? memories.map(toolReport).join('\n') : 'No private memories with that status for this Bot.';
             return { ok: true, memories, report };
+          }
+          case 'bot_short_memory': {
+            const stm = this.shortTermMemory;
+            if (!stm) throw new Error('Short-term memory is not enabled');
+            const shortSource = { channel: 'assistant_short_memory', sessionId, turn: source.turn, eventSeq: source.eventSeq };
+            const renderEntries = (entries) => entries.length
+              ? entries.map((entry) => `- ${entry.id} [${entry.kind}${entry.curated ? ', consolidated' : ', turn digest'}] ${entry.text}`).join('\n')
+              : 'This Bot has no matching short-term entries. Do not infer one.';
+            if (args.action === 'list') {
+              const entries = await stm.list(bot.id, { limit: args.limit ?? 20 });
+              return { ok: true, entries, report: renderEntries(entries) };
+            }
+            if (args.action === 'search') {
+              if (typeof args.query !== 'string' || !args.query.trim()) throw new Error('query is required for action=search');
+              const entries = await stm.list(bot.id, { query: args.query, limit: args.limit ?? 10 });
+              return { ok: true, entries, report: renderEntries(entries) };
+            }
+            if (args.action === 'remember') {
+              const result = await stm.remember(bot.id, { text: args.text, kind: args.kind }, shortSource);
+              if (!result.entry) throw new Error('Short-term memory did not store the entry');
+              const entry = result.entry;
+              return { ok: true, entry, report: `Saved in ${bot.id}'s temporary short-term pool (${entry.id}, ${entry.kind}): ${entry.text}` };
+            }
+            if (args.action === 'update') {
+              const result = await stm.update(bot.id, args.memoryId, { text: args.text, kind: args.kind }, source);
+              if (!result.entry) throw new Error('Short-term entry was not found for this Bot');
+              return { ok: true, entry: result.entry, report: `Updated short-term entry ${result.entry.id}: ${result.entry.text}` };
+            }
+            if (args.action === 'merge') {
+              const result = await stm.merge(bot.id, args.memoryIds, { text: args.text, kind: args.kind }, source);
+              if (!result.entry) throw new Error('At least two specified short-term entries must belong to this Bot');
+              return { ok: true, entry: result.entry, removed: result.removed, report: `Merged ${result.removed} entries into ${result.entry.id}: ${result.entry.text}` };
+            }
+            if (args.action === 'forget') {
+              if (typeof args.memoryId !== 'string' || !args.memoryId) throw new Error('memoryId is required for action=forget');
+              const result = await stm.forget(bot.id, args.memoryId);
+              return { ok: true, forgotten: result.forgotten, report: result.forgotten ? `Forgot short-term entry ${args.memoryId} for ${bot.id}; it is no longer recallable from this pool. Native logs and durable memories are separate.` : `No short-term entry ${args.memoryId} belongs to ${bot.id}.` };
+            }
+            throw new Error('Unknown bot_short_memory action');
           }
           case 'bot_shared_requirement_list': {
             const listing = await this.sharedRequirements.list();

@@ -258,6 +258,7 @@ test('tool declarations expose strict input schemas and rendered output', async 
     'bot_meeting_close', 'bot_meeting_create', 'bot_meeting_list', 'bot_meeting_post', 'bot_meeting_read',
     'bot_memory_candidate', 'bot_memory_confirm', 'bot_memory_correct', 'bot_memory_forget',
     'bot_memory_list', 'bot_memory_remember', 'bot_memory_search',
+    'bot_short_memory',
     'bot_task_control', 'bot_task_create', 'bot_task_list', 'bot_task_publish',
   ]);
   const remember = tool('bot_memory_remember');
@@ -323,7 +324,7 @@ test('entrypoint mounts without a live profile and detects corrupted state', asy
   const ctx = new FakeCtx();
   const core = apply(ctx, { storeRoot: root, bots: [{ id: 'alice' }], bindings: { 'session-alice': 'alice' } });
   t.after(() => { core.dispose(); ctx.dispose(); });
-  assert.equal(ctx.tools.registered.size, 24);
+  assert.equal(ctx.tools.registered.size, 25);
   assert.equal(typeof ctx.promptContext.text, 'function');
   const store = new MemoryStore({ root });
   await writeFile(store.pathFor('alice'), '{broken json');

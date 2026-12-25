@@ -10,7 +10,7 @@ const exists = async (path) => Boolean(await stat(fileURLToPath(new URL(path, ro
 test('bundle exposes only the documented named apply entry and compatible DSH range', async () => {
   const pkg = JSON.parse(await read('package.json'));
   assert.equal(pkg.name, 'dsh-bot-core');
-  assert.equal(pkg.version, '0.3.1');
+  assert.equal(pkg.version, '0.3.2');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.engines.dsh, '^0.4.0-alpha.1');
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
