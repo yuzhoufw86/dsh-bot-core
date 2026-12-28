@@ -4,6 +4,33 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.4] - 2026-12-28
+
+### Changed
+
+- Reorganized the standalone Bot admin page into a persistent Bot rail and a
+  focused, tabbed workbench. Selection, runtime status and workspace metadata
+  stay visible without repeating a full Bot definition in the list.
+- Moved session bindings into the selected Bot's “Sessions & delivery” tab.
+  Only that Bot's bindings are shown as compact rows; bindings owned by other
+  Bots are reduced to a count and long session IDs no longer widen the page.
+- Grouped private memory and growth into their own tabs, and moved new-Bot and
+  guide content out of the main management flow while preserving every
+  existing Bot, binding, delivery, memory and growth action.
+- Kept runtime controls ahead of the Bot edit form and collapsed editing until
+  requested, so the first view stays action-oriented. The Bot rail now spells
+  out status and shows an explicit zero binding count.
+- Made the admin tabs keyboard-navigable with roving focus and Arrow/Home/End
+  keys. Changing the selected Bot clears identity-specific session and memory
+  drafts, and Bot-scoped tabs keep the current Bot name in view.
+
+### Verification
+
+- Regression tests cover keyboard tab navigation, draft clearing on Bot switch,
+  Bot-scoped session rows and collapsed overview editing. The complete suite
+  passed 205 tests with 1 optional real-host contract test skipped
+  (205 passed, 1 skipped, 0 failed).
+
 ## [0.3.3] - 2026-12-26
 
 ### Changed

@@ -99,8 +99,26 @@
           'admin.sidebar': 'Bot 管理后台',
           'admin.sidebar.aria': '打开 Bot 管理后台',
           'admin.title': 'Bot 管理后台',
-          'admin.subtitle': '创建、修改 Bot 定义，暂停或恢复它们，归档不再使用的 Bot，并把原生会话绑定到 Bot。',
+          'admin.eyebrow': 'BOTCORE · 控制台',
+          'admin.subtitle': '集中管理 Bot 的身份、运行状态、会话归属与私有记忆。',
           'admin.scope': '这是独立的 Bot 管理页面，不属于某一条对话。状态改动会立即写入宿主生命周期注册表并同步到模型准入；绑定改写当前进程内的会话归属。',
+          'admin.tabs.label': 'Bot 管理分区',
+          'admin.tab.overview': '概览',
+          'admin.tab.sessions': '会话与交付',
+          'admin.tab.memory': '私有记忆',
+          'admin.tab.growth': '成长',
+          'admin.tab.create': '新建 Bot',
+          'admin.tab.guide': '使用说明',
+          'admin.new': '新建 Bot',
+          'admin.empty.title': '还没有 Bot',
+          'admin.empty.body': '创建第一个 Bot 后，可以在这里管理它的身份、运行状态、会话归属与私有记忆。',
+          'admin.empty.cta': '创建第一个 Bot',
+          'admin.empty.select': '从左侧选择一个 Bot 开始管理，或新建一个 Bot。',
+          'admin.selection.current': '当前 Bot',
+          'admin.bind.current': '当前 Bot 的会话绑定',
+          'admin.bind.noneForBot': '这个 Bot 还没有绑定会话。',
+          'admin.bind.other': '其他 Bot 的绑定（切换左侧 Bot 管理）',
+          'admin.bind.focusHint': '只列出当前 Bot 的会话；长会话 ID 单行显示，悬停可查看完整值。',
           'admin.loading': '正在读取 Bot 注册表…',
           'admin.refreshing': '正在刷新…',
           'admin.error.title': '无法加载 Bot 注册表',
@@ -122,7 +140,7 @@
           'admin.count': 'Bot 总数',
           'admin.bindingsCount': '会话绑定',
           'admin.list.title': 'Bot 列表',
-          'admin.list.empty': '还没有任何 Bot。请先在下方创建一个。',
+          'admin.list.empty': '还没有 Bot。创建一个后，它会出现在这里。',
           'admin.kind.config': '配置 Bot',
           'admin.kind.template': '自建 Bot',
           'admin.status.served': '服务中',
@@ -130,6 +148,9 @@
           'admin.status.paused': '已暂停',
           'admin.status.archived': '已归档',
           'admin.edit.title': '修改当前 Bot',
+          'admin.edit.open': '编辑资料',
+          'admin.edit.close': '收起',
+          'admin.edit.collapsedHint': '名称、IM 标识、工作区与职责说明可在此修改；Bot ID 创建后不可更改。',
           'admin.edit.hint': '选择左侧的 Bot 查看并修改它的名称、IM 标识、工作区与职责说明。Bot ID 创建后不可更改。',
           'admin.edit.idLabel': 'Bot ID（不可改）',
           'admin.edit.displayName': '显示名称',
@@ -185,7 +206,7 @@
           'admin.create.invalidId': 'Bot ID 不合法：必须以字母或数字开头，只能包含 ASCII 字母、数字、点、连字符和下划线，最长 64 个字符。',
           'admin.create.required': 'Bot ID 与显示名称不能为空。',
           'admin.bind.title': '会话绑定',
-          'admin.bind.hint': '把一个原生 DSH 会话归属到某个 Bot。绑定优先于 IM 会话描述，且只能在当前宿主进程内生效。',
+          'admin.bind.hint': '把原生会话归属到指定 Bot，优先于 IM 会话描述，且仅在当前宿主进程内生效。',
           'admin.bind.session': '原生会话 ID',
           'admin.bind.placeholderSession': '粘贴会话 ID，例如 session-…',
           'admin.bind.bot': '所属 Bot',
@@ -200,7 +221,7 @@
           'admin.bind.none': '没有可绑定的 Bot。',
           'admin.bind.empty': '还没有任何会话绑定。',
           'admin.delivery.title': '定时任务交付目标',
-          'admin.delivery.hint': '为每个 Bot 明确指定它自己的 dsh-im 已保存群聊或私聊目标。定时任务的默认交付只使用这里保存的 pin；未指定时会阻止交付，绝不会从最近聊天或其他 Bot 推断。',
+          'admin.delivery.hint': '为当前 Bot 明确指定 dsh-im 已保存群聊或私聊目标。定时任务只使用这里保存的 pin；未指定时会阻止默认交付，不会从最近聊天或其他 Bot 推断。',
           'admin.delivery.label': '已保存目标 ID',
           'admin.delivery.placeholder': '粘贴 dsh-im 中该 Bot 对应的已保存目标 ID',
           'admin.delivery.save': '保存交付目标',
@@ -222,7 +243,7 @@
           'admin.usage.title': '如何使用这个 Bot',
           'admin.usage.hint': '创建或修改后，Bot 定义立即生效。要让一个原生会话以这个 Bot 的身份工作，在「会话绑定」里填入会话 ID 并选择它；绑定只影响当前宿主进程。',
           'admin.usage.step1': '创建或修改 Bot：填写显示名称、IM 标识与职责说明，Bot ID 创建后不可改。',
-          'admin.usage.step2': '绑定会话：在「会话绑定」区把原生会话 ID 绑定到这个 Bot；IM 渠道接入由“IM 机器人”页面负责（当前尚未接入 IM）。',
+          'admin.usage.step2': '绑定会话：在「会话与交付」页填入原生会话 ID 并选择 Bot；IM 渠道与账号仍由对应的 IM 插件页面管理。',
           'admin.usage.step3': '在绑定会话里使用 /botcore status、/botcore memories、/botcore remember 等命令；也可以在本页直接查看、新增、更正、确认和忘记这个 Bot 的私有记忆。',
           'admin.usage.step4': '暂停会立即停止模型准入，可随时恢复；归档是永久操作，归档后只读，Bot ID 与 IM 标识不可复用。',
           'admin.memory.title': '私有记忆',
@@ -354,8 +375,26 @@
           'admin.sidebar': 'Bot admin',
           'admin.sidebar.aria': 'Open the Bot admin panel',
           'admin.title': 'Bot admin',
-          'admin.subtitle': 'Create and edit Bot definitions, pause or resume them, archive Bots you no longer use, and bind native sessions to a Bot.',
+          'admin.eyebrow': 'BOTCORE · CONTROL CENTER',
+          'admin.subtitle': 'Manage Bot identities, runtime state, session ownership and private memory in one place.',
           'admin.scope': 'This is a standalone Bot management page, not part of any conversation. Status changes are written immediately to the host lifecycle registry and the model admission gate; binding rewrites session attribution inside the current host process.',
+          'admin.tabs.label': 'Bot admin sections',
+          'admin.tab.overview': 'Overview',
+          'admin.tab.sessions': 'Sessions & delivery',
+          'admin.tab.memory': 'Memory',
+          'admin.tab.growth': 'Growth',
+          'admin.tab.create': 'New Bot',
+          'admin.tab.guide': 'Guide',
+          'admin.new': 'New Bot',
+          'admin.empty.title': 'No Bots yet',
+          'admin.empty.body': 'Create your first Bot to manage its identity, runtime state, session ownership and private memory here.',
+          'admin.empty.cta': 'Create the first Bot',
+          'admin.empty.select': 'Select a Bot on the left, or create a new one.',
+          'admin.selection.current': 'Current Bot',
+          'admin.bind.current': 'Bindings for this Bot',
+          'admin.bind.noneForBot': 'This Bot has no bound sessions yet.',
+          'admin.bind.other': 'Bindings for other Bots (switch Bots on the left to manage)',
+          'admin.bind.focusHint': 'Only this Bot’s sessions are listed. Long session IDs stay on one line; hover to see the full value.',
           'admin.loading': 'Reading the Bot registry…',
           'admin.refreshing': 'Refreshing…',
           'admin.error.title': 'Could not load the Bot registry',
@@ -377,7 +416,7 @@
           'admin.count': 'Bots',
           'admin.bindingsCount': 'Session bindings',
           'admin.list.title': 'Bots',
-          'admin.list.empty': 'No Bot yet. Create the first one below.',
+          'admin.list.empty': 'No Bots yet. Create one and it will appear here.',
           'admin.kind.config': 'Configured Bot',
           'admin.kind.template': 'Operator-created Bot',
           'admin.status.served': 'Served',
@@ -385,6 +424,9 @@
           'admin.status.paused': 'Paused',
           'admin.status.archived': 'Archived',
           'admin.edit.title': 'Edit selected Bot',
+          'admin.edit.open': 'Edit details',
+          'admin.edit.close': 'Close',
+          'admin.edit.collapsedHint': 'Edit the name, IM identity, workspace and charter here. The Bot ID is immutable once created.',
           'admin.edit.hint': 'Select a Bot on the left to review and edit its display name, IM identity, workspace and charter. The Bot ID is immutable once created.',
           'admin.edit.idLabel': 'Bot ID (immutable)',
           'admin.edit.displayName': 'Display name',
@@ -440,7 +482,7 @@
           'admin.create.invalidId': 'Invalid Bot ID: it must start with a letter or digit and use only ASCII letters, digits, dot, hyphen or underscore, up to 64 characters.',
           'admin.create.required': 'Bot ID and display name are required.',
           'admin.bind.title': 'Session binding',
-          'admin.bind.hint': 'Attribute a native DSH session to a Bot. An explicit binding wins over IM conversation descriptions, and only applies inside the current host process.',
+          'admin.bind.hint': 'Attribute a native session to the selected Bot. It takes priority over IM conversation descriptions and applies only inside the current host process.',
           'admin.bind.session': 'Native session ID',
           'admin.bind.placeholderSession': 'Paste a session ID, e.g. session-…',
           'admin.bind.bot': 'Bot',
@@ -455,7 +497,7 @@
           'admin.bind.none': 'No Bot can be bound.',
           'admin.bind.empty': 'There are no session bindings yet.',
           'admin.delivery.title': 'Scheduled-task delivery targets',
-          'admin.delivery.hint': 'Explicitly pin each Bot to its own saved dsh-im group or private-chat target. Scheduled tasks use only this stored pin for default delivery; without it delivery is blocked and never inferred from the latest conversation or another Bot.',
+          'admin.delivery.hint': 'Pin this Bot to a saved dsh-im group or private-chat target. Scheduled tasks use only this stored pin; without it default delivery is blocked and never inferred from another conversation or Bot.',
           'admin.delivery.label': 'Saved target ID',
           'admin.delivery.placeholder': 'Paste the saved delivery target ID for this Bot from dsh-im',
           'admin.delivery.save': 'Save delivery target',
@@ -477,7 +519,7 @@
           'admin.usage.title': 'How to use this Bot',
           'admin.usage.hint': 'A created or edited Bot definition takes effect immediately. To make a native session work as this Bot, enter its session ID in “Session binding” and pick the Bot; binding only applies inside the current host process.',
           'admin.usage.step1': 'Create or edit a Bot: fill in its display name, IM identity and charter. The Bot ID cannot be changed after creation.',
-          'admin.usage.step2': 'Bind a session: attach a native session ID to this Bot in “Session binding”. IM channel access is configured on the “IM bots” page (IM is not connected yet).',
+          'admin.usage.step2': 'Bind a session: enter a native session ID and choose a Bot on “Sessions & delivery”. IM channels and accounts remain managed on the corresponding IM plugin page.',
           'admin.usage.step3': 'In the bound session use /botcore status, /botcore memories, /botcore remember and related commands; you can also review, add, correct, confirm and forget this Bot’s private memories directly on this page.',
           'admin.usage.step4': 'Pausing stops model admission immediately and can be resumed at any time; archiving is permanent, leaves a read-only record, and its Bot ID and IM identity can never be reused.',
           'admin.memory.title': 'Private memory',
@@ -636,6 +678,115 @@
         inlineRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '6px' },
         inlineInput: { flex: '1 1 180px', minWidth: '0' },
         errorTitle: { margin: 0, fontSize: '13px', fontWeight: 650 },
+
+        adminPage: {
+          boxSizing: 'border-box', width: '100%', maxWidth: '1360px', margin: '0 auto', padding: '4px 0 24px',
+          display: 'flex', flexDirection: 'column', gap: '14px', color: COLOR.text, fontFamily: 'inherit',
+          fontSize: '13px', lineHeight: 1.5, textAlign: 'left',
+        },
+        adminHero: {
+          boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+          gap: '18px', padding: '20px 22px', borderRadius: '16px', border: `1px solid ${COLOR.border}`,
+          background: `linear-gradient(135deg, ${COLOR.layer2} 0%, ${COLOR.layer1} 78%)`,
+        },
+        adminHeroText: { display: 'flex', flexDirection: 'column', gap: '5px', minWidth: '260px', flex: '1 1 420px', maxWidth: '720px' },
+        adminEyebrow: { color: COLOR.accent, fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', lineHeight: 1.2 },
+        adminHeroTitleRow: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' },
+        adminHeroTitle: { margin: 0, fontSize: '24px', fontWeight: 700, lineHeight: 1.25, letterSpacing: '-0.015em' },
+        adminHeroSide: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px', flex: '1 1 360px', minWidth: '280px' },
+        adminStats: { display: 'flex', flexWrap: 'wrap', gap: '6px', justifyContent: 'flex-end' },
+        adminStat: {
+          display: 'flex', flexDirection: 'column', gap: '1px', minWidth: '74px', padding: '7px 11px',
+          borderRadius: '10px', border: `1px solid ${COLOR.border}`, background: COLOR.layer1,
+        },
+        adminStatValue: { fontSize: '17px', fontWeight: 650, lineHeight: 1.25, color: COLOR.text, fontVariantNumeric: 'tabular-nums' },
+        adminStatLabel: { fontSize: '10px', lineHeight: 1.3, color: COLOR.muted, whiteSpace: 'nowrap' },
+        adminLayout: { display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start', width: '100%', minWidth: 0 },
+        adminSidebar: {
+          boxSizing: 'border-box', flex: '0 1 254px', minWidth: '224px', maxWidth: '100%', display: 'flex', flexDirection: 'column',
+          gap: '9px', padding: '12px', borderRadius: '14px', border: `1px solid ${COLOR.border}`, background: COLOR.layer1,
+        },
+        adminSidebarHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '0 2px' },
+        adminSectionLabel: { margin: 0, fontSize: '12px', fontWeight: 650, color: COLOR.muted, letterSpacing: '0.02em' },
+        adminBotList: { display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 },
+        adminBotButton: {
+          appearance: 'none', display: 'flex', alignItems: 'center', gap: '9px', width: '100%', minWidth: 0, padding: '7px 8px',
+          border: '1px solid transparent', borderRadius: '10px', background: 'transparent', color: COLOR.text,
+          cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left', boxSizing: 'border-box',
+        },
+        adminBotButtonActive: { background: COLOR.layer2, borderColor: COLOR.accent },
+        adminBotButtonArchived: { opacity: 0.68 },
+        adminBotMonogram: {
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', width: '30px', height: '30px',
+          borderRadius: '9px', border: `1px solid ${COLOR.border}`, background: COLOR.layer2, color: COLOR.accent,
+          fontSize: '13px', fontWeight: 700, lineHeight: 1,
+        },
+        adminBotText: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0, flex: '1 1 auto' },
+        adminBotNameRow: { display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0 },
+        adminBotName: { fontWeight: 600, fontSize: '13px', lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+        adminStatusDot: { flex: '0 0 auto', width: '7px', height: '7px', borderRadius: '50%', background: 'currentColor' },
+        adminStatusText: { flex: '0 0 auto', fontSize: '10px', fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap' },
+        adminBotMeta: { color: COLOR.muted, fontSize: '11px', lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+        adminCountPill: {
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', minWidth: '20px', height: '20px',
+          padding: '0 6px', borderRadius: '999px', background: COLOR.layer2, border: `1px solid ${COLOR.border}`,
+          color: COLOR.muted, fontSize: '11px', fontWeight: 600, lineHeight: 1, boxSizing: 'border-box',
+        },
+        adminEmpty: {
+          display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px', padding: '26px 22px',
+          borderRadius: '14px', border: `1px dashed ${COLOR.borderStrong}`, background: COLOR.layer1,
+        },
+        adminWorkbench: { flex: '1 1 580px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '12px' },
+        adminWorkbenchContext: {
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', padding: '0 2px',
+          color: COLOR.muted, fontSize: '12px', lineHeight: 1.4,
+        },
+        adminContextName: { color: COLOR.text, fontWeight: 600 },
+        adminSelection: {
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '11px', padding: '12px 14px', borderRadius: '14px',
+          border: `1px solid ${COLOR.border}`, background: COLOR.layer1, minWidth: 0,
+        },
+        adminSelectionAvatar: {
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', width: '38px', height: '38px',
+          borderRadius: '11px', border: `1px solid ${COLOR.border}`, background: COLOR.layer2, color: COLOR.accent,
+          fontSize: '16px', fontWeight: 700, lineHeight: 1,
+        },
+        adminSelectionText: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '160px', flex: '1 1 auto' },
+        adminSelectionNameRow: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '5px', minWidth: 0 },
+        adminSelectionName: { margin: 0, fontSize: '16px', fontWeight: 650, lineHeight: 1.3, overflowWrap: 'anywhere' },
+        adminSelectionFacts: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', flex: '1 1 220px', minWidth: 0, color: COLOR.muted, fontSize: '11px' },
+        adminMonoEllipsis: {
+          display: 'block', maxWidth: '100%', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        },
+        adminTabBar: {
+          display: 'flex', flexWrap: 'wrap', gap: '3px', padding: '4px', borderRadius: '11px',
+          border: `1px solid ${COLOR.border}`, background: COLOR.layer2,
+        },
+        adminTab: {
+          appearance: 'none', border: '1px solid transparent', borderRadius: '8px', background: 'transparent',
+          color: COLOR.muted, padding: '6px 11px', cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px',
+          fontWeight: 550, lineHeight: 1.4, whiteSpace: 'nowrap',
+        },
+        adminTabActive: { background: COLOR.layer1, borderColor: COLOR.border, color: COLOR.text },
+        adminTabDisabled: { opacity: 0.42, cursor: 'default' },
+        adminTabPanel: { display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 },
+        adminBlock: {
+          boxSizing: 'border-box', width: '100%', minWidth: 0, padding: '16px', borderRadius: '14px',
+          border: `1px solid ${COLOR.border}`, background: COLOR.layer1, color: COLOR.text, fontSize: '13px',
+          lineHeight: 1.5, textAlign: 'left',
+        },
+        adminBlockTitle: { margin: 0, fontSize: '15px', fontWeight: 650, lineHeight: 1.35, overflowWrap: 'anywhere' },
+        adminSubheading: { color: COLOR.muted, fontSize: '12px', fontWeight: 600, lineHeight: 1.4 },
+        adminDivider: { height: '1px', background: COLOR.border, margin: '2px 0' },
+        adminBindingRow: {
+          display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, padding: '7px 9px', borderRadius: '9px',
+          border: `1px solid ${COLOR.border}`, background: COLOR.layer2,
+        },
+        adminBindingId: { flex: '1 1 auto', minWidth: 0 },
+        adminBindingList: { listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '228px', overflowY: 'auto' },
+        adminGuideBlock: { display: 'flex', flexDirection: 'column', gap: '10px' },
+        adminFootnote: { color: COLOR.muted, fontSize: '11px', lineHeight: 1.45, padding: '0 2px' },
       };
 
       function message(t, key, fallback) {
@@ -750,6 +901,31 @@
       const BOT_ADMIN_METHOD = 'botcore/bot-admin';
       const ADMIN_PANEL_ID = 'dsh-bot-core.admin';
       const IM_PANEL_ID = 'xmanrui-dsh-im';
+      const ADMIN_TABS = [
+        { id: 'overview', label: 'admin.tab.overview', needsBot: false },
+        { id: 'sessions', label: 'admin.tab.sessions', needsBot: true },
+        { id: 'memory', label: 'admin.tab.memory', needsBot: true },
+        { id: 'growth', label: 'admin.tab.growth', needsBot: true },
+        { id: 'create', label: 'admin.tab.create', needsBot: false },
+        { id: 'guide', label: 'admin.tab.guide', needsBot: false },
+      ];
+
+      /** Keep the bindings workspace scoped to one Bot and summarize the rest without listing their long IDs. */
+      function adminBindingsSummary(bindings, botId) {
+        const owned = [];
+        let otherCount = 0;
+        for (const binding of Array.isArray(bindings) ? bindings : []) {
+          if (!binding || typeof binding.sessionId !== 'string' || typeof binding.botId !== 'string') continue;
+          if (botId && binding.botId === botId) owned.push(binding);
+          else otherCount += 1;
+        }
+        return { owned, otherCount };
+      }
+
+      function botInitial(bot) {
+        const value = String(bot?.displayName || bot?.id || '?').trim();
+        return value ? value.slice(0, 1).toUpperCase() : '?';
+      }
 
       /**
        * Call the host-routed Bot admin channel. Mirrors dsh-im's client
@@ -1257,35 +1433,50 @@
         return STATUS_TONES[bot.status] ?? COLOR.muted;
       }
 
-      function BotAdminCard({ bot, selected, onSelect, t }) {
+      function BotAdminCard({ bot, selected, onSelect, t, bindingsCount = 0 }) {
         const archived = bot.status === 'archived';
+        const statusLabel = message(t, `admin.status.${bot.status}`, bot.status);
+        const bindingsLabel = message(t, 'admin.bindingsCount');
         return h('button', {
           type: 'button', onClick: () => onSelect(bot.id), 'data-bot-id': bot.id, 'data-status': bot.status,
-          'aria-pressed': selected, 'aria-label': `${bot.displayName} (${bot.id})`,
+          'aria-pressed': selected,
+          'aria-label': `${bot.displayName || bot.id} (${bot.id}) · ${statusLabel} · ${bindingsLabel}: ${bindingsCount}`,
           style: {
-            ...styles.item, textAlign: 'left', font: 'inherit', color: COLOR.text, cursor: 'pointer', width: '100%',
-            borderColor: selected ? COLOR.accent : COLOR.border,
-            background: selected ? COLOR.layer1 : COLOR.layer2,
-            opacity: archived ? 0.75 : 1,
+            ...styles.adminBotButton,
+            ...(selected ? styles.adminBotButtonActive : {}),
+            ...(archived ? styles.adminBotButtonArchived : {}),
           },
         },
-          h('div', { style: styles.itemMeta },
-            h('span', { style: { fontWeight: 600, overflowWrap: 'anywhere' } }, bot.displayName || bot.id),
-            h(Badge, { tone: statusTone(bot) }, message(t, `admin.status.${bot.status}`, bot.status)),
-            h(Badge, { tone: COLOR.muted }, message(t, `admin.kind.${bot.kind}`, bot.kind)),
+          h('span', { 'aria-hidden': true, style: styles.adminBotMonogram }, botInitial(bot)),
+          h('span', { style: styles.adminBotText },
+            h('span', { style: styles.adminBotNameRow },
+              h('span', { style: styles.adminBotName }, bot.displayName || bot.id),
+              h('span', {
+                title: statusLabel,
+                'data-status-dot': bot.status,
+                style: { ...styles.adminStatusDot, color: statusTone(bot) },
+              }),
+              h('span', {
+                'data-status-text': bot.status,
+                style: { ...styles.adminStatusText, color: statusTone(bot) },
+              }, statusLabel),
+            ),
+            h('span', { style: styles.adminBotMeta, title: `${bot.id}${bot.workspace ? ` · ${bot.workspace}` : ''}` },
+              `${bot.id}${bot.workspace ? ` · ${bot.workspace}` : ''}`),
           ),
-          h('div', { style: styles.muted },
-            h('span', { style: styles.itemId, marginLeft: 0 }, bot.id),
-            bot.imBotId && bot.imBotId !== bot.id ? ` · ${bot.imBotId}` : '',
-          ),
-          bot.workspace ? h('div', { style: { ...styles.muted, overflowWrap: 'anywhere' } }, `${message(t, 'admin.workspace.label')}: ${bot.workspace}`) : null,
-          bot.reasons?.length ? h('div', { style: styles.muted }, bot.reasons.filter(Boolean).join(' · ')) : null,
+          h('span', {
+            'data-binding-count': bindingsCount,
+            style: styles.adminCountPill,
+            title: `${bindingsLabel}: ${bindingsCount}`,
+          }, String(bindingsCount)),
         );
       }
 
       function BotAdminPanel({ rpcCall, t }) {
         const [state, setState] = useState({ phase: 'loading', snapshot: null, error: null });
         const [selectedId, setSelectedId] = useState(null);
+        const [adminView, setAdminView] = useState('overview');
+        const [editOpen, setEditOpen] = useState(false);
         const [notice, setNotice] = useState(null);
         const [busy, setBusy] = useState(null);
         const [confirmArchive, setConfirmArchive] = useState(false);
@@ -1305,6 +1496,7 @@
         const mounted = useRef(true);
         const memoryRequest = useRef(0);
         const growthRequest = useRef(0);
+        const adminTabRefs = useRef({});
 
         useEffect(() => {
           memoryRequest.current += 1;
@@ -1324,6 +1516,10 @@
             return null;
           }
           setState({ phase: 'ready', snapshot, error: null });
+          setSelectedId((previous) => {
+            if (previous && snapshot.bots.some((bot) => bot.id === previous)) return previous;
+            return snapshot.bots[0]?.id ?? null;
+          });
           return snapshot;
         };
 
@@ -1510,6 +1706,20 @@
         const selected = bots.find((bot) => bot.id === selectedId) ?? null;
 
         useEffect(() => {
+          // Drafts belong to the Bot that was selected when they were typed.
+          // Switch identity and view together so a late submit cannot leak them
+          // into a different Bot.
+          setBindForm({ sessionId: '', botId: '' });
+          setAddText('');
+          setAddKind('fact');
+          setEditOpen(false);
+        }, [selectedId]);
+
+        useEffect(() => {
+          if (!selected && ['sessions', 'memory', 'growth'].includes(adminView)) setAdminView('overview');
+        }, [selectedId, adminView, state.phase]);
+
+        useEffect(() => {
           if (!selected) return;
           setEditForm({ displayName: selected.displayName ?? '', imBotId: selected.imBotId ?? '', workspace: selected.workspace ?? '', charter: selected.charter ?? '' });
           setReason('');
@@ -1532,45 +1742,87 @@
         const canBind = bots.filter((bot) => bot.status !== 'archived');
         const bindable = canBind.length > 0;
 
-        const header = h('header', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' } },
-          h('div', { style: styles.headerMain },
-            h('div', { style: styles.titleRow },
-              h('h2', { style: { margin: 0, fontSize: '18px', fontWeight: 650 } }, message(t, 'admin.title')),
+        const stat = (key, value, label) => h('div', { key, style: styles.adminStat },
+          h('span', { style: styles.adminStatValue }, value),
+          h('span', { style: styles.adminStatLabel }, label));
+        const header = h('header', { style: styles.adminHero },
+          h('div', { style: styles.adminHeroText },
+            h('div', { style: styles.adminEyebrow }, message(t, 'admin.eyebrow')),
+            h('div', { style: styles.adminHeroTitleRow },
+              h('h2', { style: styles.adminHeroTitle }, message(t, 'admin.title')),
               h('span', { style: styles.brand }, 'BotCore'),
             ),
-            h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.subtitle')),
-            h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.scope')),
+            h('div', { style: styles.muted }, message(t, 'admin.subtitle')),
           ),
-          h('div', { style: styles.actions },
-            h(Badge, { tone: COLOR.muted }, `${message(t, 'admin.revision')}: ${snapshot?.revision ?? '—'}`),
-            h(Badge, { tone: COLOR.muted }, `${message(t, 'admin.count')}: ${bots.length}`),
-            h(Badge, { tone: COLOR.muted }, `${message(t, 'admin.bindingsCount')}: ${snapshot?.bindings.length ?? 0}`),
-            h(Button, { onClick: () => void run('refresh', {}, { success: message(t, 'admin.refreshed') }), disabled: busy !== null },
-              busy === 'refresh' ? message(t, 'admin.refreshing') : '↻ ' + message(t, 'refresh')),
+          h('div', { style: styles.adminHeroSide },
+            h('div', { style: styles.actions },
+              h(Button, {
+                primary: true, disabled: busy !== null,
+                onClick: () => { setAdminView('create'); setNotice(null); },
+              }, '+ ' + message(t, 'admin.new')),
+              h(Button, { onClick: () => void run('refresh', {}, { success: message(t, 'admin.refreshed') }), disabled: busy !== null },
+                busy === 'refresh' ? message(t, 'admin.refreshing') : '↻ ' + message(t, 'refresh')),
+            ),
+            h('div', { style: styles.adminStats },
+              stat('revision', snapshot?.revision ?? '—', message(t, 'admin.revision')),
+              stat('bots', bots.length, message(t, 'admin.count')),
+              stat('served', bots.filter((bot) => bot.status === 'served').length, message(t, 'admin.status.served')),
+              stat('bindings', snapshot?.bindings?.length ?? 0, message(t, 'admin.bindingsCount')),
+            ),
           ),
         );
 
         const noticeBar = notice ? h('div', {
           role: notice.kind === 'error' ? 'alert' : 'status', 'data-botcore-admin-notice': notice.kind,
-          style: { ...styles.notice, borderLeftColor: notice.kind === 'error' ? COLOR.error : COLOR.success, marginTop: '12px' },
+          style: { ...styles.notice, borderLeftColor: notice.kind === 'error' ? COLOR.error : COLOR.success },
         }, notice.text) : null;
 
-        const listSection = h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('div', { style: styles.titleRow }, h('h3', { style: styles.title }, message(t, 'admin.list.title'))),
+        const botList = h('div', { style: styles.adminBotList, 'aria-label': message(t, 'admin.list.title'), role: 'group' },
           bots.length === 0
-            ? h('div', { style: { ...styles.muted, marginTop: '6px' } }, message(t, 'admin.list.empty'))
-            : h('div', { style: { ...styles.list, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px', marginTop: '8px' } },
-              bots.map((bot) => h(BotAdminCard, {
+            ? h('div', { style: { ...styles.muted, padding: '12px 4px' } }, message(t, 'admin.list.empty'))
+            : bots.map((bot) => h(BotAdminCard, {
                 key: bot.id, bot, selected: bot.id === selectedId, t,
-                onSelect: (id) => { setSelectedId(id); setNotice(null); },
-              }))),
+                bindingsCount: adminBindingsSummary(snapshot?.bindings, bot.id).owned.length,
+                onSelect: (id) => {
+                  setSelectedId(id); setNotice(null);
+                  if (adminView === 'create' || adminView === 'guide') setAdminView('overview');
+                },
+              })));
+
+        const sidebar = h('aside', { style: styles.adminSidebar, 'data-botcore-admin': 'bots' },
+          h('div', { style: styles.adminSidebarHead },
+            h('div', { style: styles.titleRow },
+              h('h3', { style: styles.adminSectionLabel }, message(t, 'admin.list.title')),
+              h('span', { style: styles.adminCountPill }, String(bots.length)),
+            ),
+            h(Button, {
+              ariaLabel: message(t, 'admin.new'),
+              style: { padding: '3px 8px', fontSize: '11px' },
+              onClick: () => { setAdminView('create'); setNotice(null); },
+            }, '+'),
+          ),
+          botList,
         );
 
-        const editSection = h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('h3', { style: styles.title }, message(t, 'admin.edit.title')),
+        const editSection = h('section', {
+          style: styles.adminBlock, 'data-botcore-admin': 'edit',
+          'data-open': selected && editOpen ? 'true' : 'false',
+        },
+          h('div', { style: { ...styles.titleRow, justifyContent: 'space-between' } },
+            h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.edit.title')),
+            selected ? h('button', {
+              type: 'button', 'data-botcore-edit-toggle': 'true',
+              'aria-expanded': editOpen, 'aria-controls': 'botcore-edit-body',
+              onClick: () => setEditOpen((open) => !open),
+              style: { ...styles.button, padding: '3px 9px', fontSize: '11px' },
+            }, message(t, editOpen ? 'admin.edit.close' : 'admin.edit.open')) : null,
+          ),
           !selected
             ? h('div', { style: { ...styles.muted, marginTop: '6px' } }, message(t, 'admin.edit.hint'))
-            : h('form', {
+            : h('div', { id: 'botcore-edit-body' },
+              !editOpen
+                ? h('div', { style: { ...styles.muted, marginTop: '6px' } }, message(t, 'admin.edit.collapsedHint'))
+                : h('form', {
               style: styles.form, onSubmit: async (event) => {
                 event.preventDefault();
                 if (selected.status === 'archived') return;
@@ -1582,6 +1834,7 @@
                 if (editForm.imBotId.trim() && editForm.imBotId.trim() !== selected.imBotId) payload.imBotId = editForm.imBotId.trim();
                 if (workspace !== (selected.workspace ?? '')) payload.workspace = workspace;
                 const saved = await run('update', payload, { success: message(t, 'admin.edit.saved') });
+                if (saved) setEditOpen(false);
                 if (saved && Object.keys(payload).length === 1) setNotice({ kind: 'success', text: message(t, 'admin.edit.unchanged') });
               },
             },
@@ -1619,11 +1872,13 @@
                   h(Button, { type: 'submit', primary: true, disabled: busy !== null },
                     busy === 'update' ? message(t, 'admin.edit.saving') : message(t, 'admin.edit.save')),
                 ),
-            ),
+            )),
         );
 
-        const controlSection = !selected || selected.status === 'archived' ? null : h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('h3', { style: styles.title }, message(t, 'admin.control.title')),
+        const controlSection = !selected || selected.status === 'archived' ? null : h('section', {
+          style: styles.adminBlock, 'data-botcore-admin': 'control',
+        },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.control.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.control.startNote')),
           h('label', { style: { ...styles.field, marginTop: '8px' } }, message(t, 'admin.control.reasonLabel'),
             h('input', {
@@ -1649,8 +1904,8 @@
           h('div', { style: { ...styles.muted, marginTop: '8px' } }, message(t, 'admin.control.archiveWarning')),
         );
 
-        const createSection = h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('h3', { style: styles.title }, message(t, 'admin.create.title')),
+        const createSection = h('section', { style: styles.adminBlock },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.create.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.create.hint')),
           h('form', {
             style: styles.form, onSubmit: async (event) => {
@@ -1668,6 +1923,7 @@
               if (created) {
                 setCreateForm({ id: '', displayName: '', imBotId: '', workspace: '', charter: '' });
                 setSelectedId(id);
+                setAdminView('overview');
               }
             },
           },
@@ -1712,14 +1968,16 @@
           ),
         );
 
-        const bindSection = h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('h3', { style: styles.title }, message(t, 'admin.bind.title')),
+        const bindSummary = adminBindingsSummary(snapshot?.bindings, selectedId);
+        const bindTargetId = bindForm.botId || (selected && selected.status !== 'archived' ? selected.id : (bindable ? canBind[0].id : ''));
+        const bindSection = h('section', { style: styles.adminBlock, 'data-botcore-admin': 'bind' },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.bind.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.bind.hint')),
           h('form', {
             style: styles.form, onSubmit: async (event) => {
               event.preventDefault();
               const sessionId = bindForm.sessionId.trim();
-              const botId = bindForm.botId || (bindable ? canBind[0].id : '');
+              const botId = bindTargetId;
               if (!sessionId || !botId) { setNotice({ kind: 'error', text: message(t, 'admin.bind.invalid') }); return; }
               const bound = await run('bind', { sessionId, botId }, { success: message(t, 'admin.bind.bound') });
               if (bound) setBindForm({ sessionId: '', botId });
@@ -1734,7 +1992,7 @@
                 })),
               h('label', { style: { ...styles.field, ...styles.inlineInput } }, message(t, 'admin.bind.bot'),
                 h('select', {
-                  style: styles.input, value: bindForm.botId, disabled: busy !== null || !bindable,
+                  style: styles.input, value: bindTargetId, disabled: busy !== null || !bindable,
                   onChange: (event) => setBindForm({ ...bindForm, botId: event.target.value }),
                 },
                   h('option', { value: '' }, '—'),
@@ -1746,29 +2004,36 @@
             ),
             !bindable ? h('div', { ...{ style: styles.muted } }, message(t, 'admin.bind.none')) : null,
           ),
-          h('div', { style: { marginTop: '10px' } },
-            snapshot.bindings.length === 0
-              ? h('div', { style: styles.muted }, message(t, 'admin.bind.empty'))
-              : h('ul', { style: styles.list }, snapshot.bindings.map((binding) => {
-                const bot = bots.find((candidate) => candidate.id === binding.botId);
-                return h('li', { key: binding.sessionId, style: styles.item },
-                  h('div', { style: styles.itemMeta },
-                    h(Badge, { tone: COLOR.muted }, bot ? `${bot.displayName} (${binding.botId})` : binding.botId),
-                    h('span', { style: styles.itemId, title: binding.sessionId }, binding.sessionId),
-                  ),
-                  h('div', { style: styles.actions },
-                    h(Button, {
-                      disabled: busy !== null,
-                      onClick: () => void run('unbind', { sessionId: binding.sessionId }, { success: message(t, 'admin.bind.bindingRemoved') }),
-                    }, busy === 'unbind' ? message(t, 'admin.bind.unbinding') : message(t, 'admin.bind.unbind'))),
-                );
-              })),
+          h('div', { style: styles.adminDivider }),
+          h('div', { style: styles.titleRow },
+            h('h4', { style: { ...styles.adminSubheading, margin: 0 } }, message(t, 'admin.bind.current')),
+            h('span', { style: styles.adminCountPill }, String(bindSummary.owned.length)),
+            selected ? h('span', { style: { ...styles.muted, marginLeft: 'auto', overflowWrap: 'anywhere' } }, `${selected.displayName} (${selected.id})`) : null,
           ),
+          h('div', { style: { ...styles.muted, marginTop: '2px' } }, message(t, 'admin.bind.focusHint')),
+          !selected
+            ? h('div', { style: { ...styles.muted, marginTop: '6px' } }, message(t, 'admin.empty.select'))
+            : bindSummary.owned.length === 0
+              ? h('div', { style: { ...styles.muted, marginTop: '6px' } }, message(t, 'admin.bind.noneForBot'))
+              : h('ul', { style: styles.adminBindingList }, bindSummary.owned.map((binding) => h('li', {
+                key: binding.sessionId, style: styles.adminBindingRow, 'data-binding-bot': binding.botId,
+              },
+                h('span', { style: { ...styles.adminMonoEllipsis, flex: '1 1 auto', minWidth: 0 }, title: binding.sessionId }, binding.sessionId),
+                h(Button, {
+                  disabled: busy !== null,
+                  style: { flex: '0 0 auto', padding: '3px 8px', fontSize: '11px' },
+                  onClick: () => void run('unbind', { sessionId: binding.sessionId }, { success: message(t, 'admin.bind.bindingRemoved') }),
+                }, busy === 'unbind' ? message(t, 'admin.bind.unbinding') : message(t, 'admin.bind.unbind')),
+              ))),
+          bindSummary.otherCount > 0
+            ? h('div', { style: { ...styles.muted, marginTop: '8px' }, 'data-botcore-other-bindings': bindSummary.otherCount },
+              `${message(t, 'admin.bind.other')}: ${bindSummary.otherCount}`)
+            : null,
         );
 
         const selectedPin = selected ? snapshot?.deliveryTargets?.targets?.[selected.id] ?? null : null;
-        const deliverySection = h('section', { style: { ...styles.section, marginTop: '12px' }, 'data-botcore-admin': 'delivery' },
-          h('h3', { style: styles.title }, message(t, 'admin.delivery.title')),
+        const deliverySection = h('section', { style: styles.adminBlock, 'data-botcore-admin': 'delivery' },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.delivery.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.delivery.hint')),
           !selected
             ? h('div', { style: { ...styles.muted, marginTop: '8px' }, role: 'status' }, message(t, 'admin.delivery.select'))
@@ -1810,8 +2075,8 @@
                 ),
         );
 
-        const usageSection = h('section', { style: { ...styles.section, marginTop: '12px' }, 'data-botcore-admin': 'usage' },
-          h('h3', { style: styles.title }, message(t, 'admin.usage.title')),
+        const usageSection = h('section', { style: styles.adminBlock, 'data-botcore-admin': 'usage' },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.usage.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.usage.hint')),
           h('ol', { style: { ...styles.muted, margin: '6px 0 0', paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' } },
             ['admin.usage.step1', 'admin.usage.step2', 'admin.usage.step3', 'admin.usage.step4'].map((key) =>
@@ -1830,9 +2095,9 @@
             style: { ...styles.filter, ...(memoryFilter === key ? styles.filterActive : {}), ...(memoryPending !== null ? { cursor: 'default' } : {}) },
           }, message(t, `admin.memory.status.${key}`))));
 
-        const memorySection = h('section', { style: { ...styles.section, marginTop: '12px' }, 'data-botcore-admin': 'memory' },
+        const memorySection = h('section', { style: styles.adminBlock, 'data-botcore-admin': 'memory' },
           h('div', { style: styles.titleRow },
-            h('h3', { style: styles.title }, message(t, 'admin.memory.title')),
+            h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.memory.title')),
             selected ? h(Badge, { tone: COLOR.muted }, selected.displayName || selected.id) : null,
           ),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.memory.hint')),
@@ -1966,9 +2231,9 @@
               )
               : null;
 
-        const growthSection = selected ? h('section', { style: { ...styles.section, marginTop: '12px' }, 'data-botcore-admin': 'growth' },
+        const growthSection = selected ? h('section', { style: styles.adminBlock, 'data-botcore-admin': 'growth' },
           h('div', { style: { ...styles.titleRow, justifyContent: 'space-between' } },
-            h('h3', { style: styles.title }, message(t, 'admin.growth.title')),
+            h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.growth.title')),
             h(Button, {
               disabled: growth.phase === 'loading',
               title: message(t, 'admin.growth.refresh'),
@@ -1979,26 +2244,125 @@
           growthBody,
         ) : null;
 
-        const pluginsSection = h('section', { style: { ...styles.section, marginTop: '12px' } },
-          h('h3', { style: styles.title }, message(t, 'admin.plugins.title')),
+        const pluginsSection = h('section', { style: styles.adminBlock },
+          h('h3', { style: styles.adminBlockTitle }, message(t, 'admin.plugins.title')),
           h('div', { style: { ...styles.muted, marginTop: '4px' } }, message(t, 'admin.plugins.hint')),
         );
 
-        return h('div', { 'data-botcore-admin': 'panel', 'data-state': state.phase, style: { display: 'flex', flexDirection: 'column', gap: '4px' } },
+        const resolvedView = !selected && ADMIN_TABS.some((tab) => tab.needsBot && tab.id === adminView) ? 'overview' : adminView;
+        const selectionSummary = selected
+          ? h('section', { style: styles.adminSelection, 'data-botcore-admin': 'selection' },
+            h('span', { style: styles.adminSelectionAvatar, 'aria-hidden': 'true' }, botInitial(selected)),
+            h('div', { style: styles.adminSelectionText },
+              h('div', { style: styles.adminEyebrow }, message(t, 'admin.selection.current')),
+              h('div', { style: styles.adminSelectionNameRow },
+                h('h3', { style: styles.adminSelectionName }, selected.displayName || selected.id),
+                h(Badge, { tone: statusTone(selected) }, message(t, `admin.status.${selected.status}`, selected.status)),
+              ),
+              h('div', { style: { ...styles.muted, ...styles.adminMonoEllipsis }, title: selected.id }, selected.id),
+            ),
+            h('div', { style: styles.adminSelectionFacts },
+              h('span', { style: { ...styles.adminMonoEllipsis, maxWidth: '100%' }, title: selected.workspace || '—' },
+                `${message(t, 'admin.edit.workspace')}: ${selected.workspace || '—'}`),
+              h('span', { style: styles.adminMonoEllipsis, title: selected.imBotId || '—' },
+                `${message(t, 'admin.edit.imBotId')}: ${selected.imBotId || '—'}`),
+            ),
+          )
+          : h('section', { style: styles.adminEmpty, 'data-botcore-admin': 'empty' },
+            h('strong', { style: styles.adminBlockTitle }, message(t, 'admin.empty.title')),
+            h('div', { style: styles.muted }, message(t, 'admin.empty.body')),
+            h(Button, { primary: true, onClick: () => { setAdminView('create'); setNotice(null); } }, message(t, 'admin.empty.cta')),
+          );
+
+        const tabbableTabs = ADMIN_TABS.filter((tab) => !(tab.needsBot && !selected));
+        const onAdminTabKeyDown = (event, currentId) => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const current = tabbableTabs.findIndex((tab) => tab.id === currentId);
+          let next = current;
+          if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabbableTabs.length - 1;
+          else {
+            const step = event.key === 'ArrowRight' ? 1 : -1;
+            next = (current + step + tabbableTabs.length) % tabbableTabs.length;
+          }
+          const target = tabbableTabs[next];
+          if (!target) return;
+          setAdminView(target.id);
+          setNotice(null);
+          const node = adminTabRefs.current[target.id];
+          if (typeof node?.focus === 'function') node.focus();
+        };
+        const botContext = selected && ['sessions', 'memory', 'growth'].includes(resolvedView)
+          ? h('div', { style: styles.adminWorkbenchContext, 'data-botcore-admin': 'scope' },
+              h('span', { style: styles.adminEyebrow }, message(t, 'admin.selection.current')),
+              h('span', { style: styles.adminContextName }, selected.displayName || selected.id),
+              h('span', { style: styles.adminMonoEllipsis, title: selected.id }, selected.id),
+              h(Badge, { tone: statusTone(selected) }, message(t, `admin.status.${selected.status}`, selected.status)),
+            )
+          : null;
+        const tabBar = h('div', { role: 'tablist', 'aria-label': message(t, 'admin.tabs.label'), style: styles.adminTabBar },
+          ADMIN_TABS.map((tab) => {
+            const disabled = tab.needsBot && !selected;
+            const active = tab.id === resolvedView;
+            return h('button', {
+              key: tab.id, type: 'button', role: 'tab', disabled,
+              ref: (node) => {
+                if (node) adminTabRefs.current[tab.id] = node;
+                else delete adminTabRefs.current[tab.id];
+              },
+              id: `botcore-admin-tab-${tab.id}`,
+              'aria-selected': active, 'aria-controls': 'botcore-admin-panel',
+              tabIndex: active ? 0 : -1,
+              'data-botcore-admin-tab': tab.id,
+              style: {
+                ...styles.adminTab,
+                ...(active ? styles.adminTabActive : {}),
+                ...(disabled ? styles.adminTabDisabled : {}),
+              },
+              onClick: () => {
+                if (disabled) return;
+                setAdminView(tab.id); setNotice(null);
+              },
+              onKeyDown: (event) => onAdminTabKeyDown(event, tab.id),
+            }, message(t, tab.label));
+          }));
+
+        let activeContent = null;
+        if (resolvedView === 'overview') {
+          activeContent = selected
+            ? h(React.Fragment, null, selectionSummary, controlSection, editSection)
+            : selectionSummary;
+        } else if (resolvedView === 'sessions') {
+          activeContent = h(React.Fragment, null, bindSection, deliverySection);
+        } else if (resolvedView === 'memory') {
+          activeContent = memorySection;
+        } else if (resolvedView === 'growth') {
+          activeContent = growthSection ?? selectionSummary;
+        } else if (resolvedView === 'create') {
+          activeContent = createSection;
+        } else {
+          activeContent = h(React.Fragment, null, usageSection, pluginsSection);
+        }
+
+        return h('div', { 'data-botcore-admin': 'panel', 'data-state': state.phase, style: styles.adminPage },
           header,
           noticeBar,
-          listSection,
-          h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '12px', alignItems: 'start' } },
-            editSection,
-            h('div', null, controlSection, createSection),
+          h('div', { style: styles.adminLayout },
+            sidebar,
+            h('div', { style: styles.adminWorkbench },
+              tabBar,
+              botContext,
+              h('div', {
+                id: 'botcore-admin-panel', role: 'tabpanel',
+                'aria-labelledby': `botcore-admin-tab-${resolvedView}`,
+                'data-botcore-admin-view': resolvedView,
+                style: styles.adminTabPanel,
+              }, activeContent),
+            ),
           ),
-          bindSection,
-          deliverySection,
-          memorySection,
-          growthSection,
-          usageSection,
-          pluginsSection,
-          h('div', { style: { ...styles.muted, marginTop: '12px' } }, message(t, 'admin.footnote')),
+          h('div', { style: styles.adminFootnote }, message(t, 'admin.footnote')),
         );
       }
 
@@ -2060,6 +2424,7 @@
       factory.__test = {
         executeBotCommand, parseStatus, classifyStatusFailure, parseMemoryList, MESSAGES, NS, SLOT,
         callBotAdminRpc, normalizeBotSnapshot, adminErrorText, BOT_ADMIN_METHOD, ADMIN_PANEL_ID, IM_PANEL_ID,
+        ADMIN_TABS, adminBindingsSummary, botInitial, BotAdminCard, BotAdminPanel,
       };
 
       // `remote.commands` is a nested Cordis service: reading ctx.remote.commands

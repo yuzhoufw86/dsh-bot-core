@@ -294,3 +294,372 @@ test('normalizeBotSnapshot rejects malformed payloads and adminErrorText maps li
   assert.match(source, /selected\.workspace \?\? ''/);
   assert.match(source, /adminErrorText/);
 });
+
+/**
+ * A deliberately tiny hooks runtime for exercising the registered admin panel
+ * without adding React as a package dependency. Child components stay as
+ * element values; tests inspect those values and invoke their props directly.
+ */
+function createHooksRuntime() {
+  const slots = [];
+  let cursor = 0;
+  let effects = [];
+  const React = {
+    Fragment: Symbol.for('dsh-bot-core.test.fragment'),
+    createElement(type, props, ...children) {
+      return {
+        type,
+        props: { ...(props ?? {}), ...(children.length === 0 ? {} : {
+          children: children.length === 1 ? children[0] : children,
+        }) },
+      };
+    },
+    useRef(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = { current: initial };
+      return slots[index];
+    },
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = { value: typeof initial === 'function' ? initial() : initial };
+      const set = (next) => {
+        slots[index].value = typeof next === 'function' ? next(slots[index].value) : next;
+      };
+      return [slots[index].value, set];
+    },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      const previous = slots[index];
+      const changed = !previous || deps === undefined || previous.deps === undefined
+        || deps.length !== previous.deps.length || deps.some((value, i) => !Object.is(value, previous.deps[i]));
+      if (changed) {
+        slots[index] = { deps };
+        effects.push(effect);
+      }
+    },
+  };
+  function render(Component, props) {
+    cursor = 0;
+    effects = [];
+    const element = Component(props);
+    const pending = effects;
+    effects = [];
+    for (const effect of pending) effect();
+    return element;
+  }
+  return { React, render };
+}
+
+function pluginWithReact(React) {
+  return spec.factory((name) => {
+    assert.equal(name, 'react');
+    return React;
+  });
+}
+
+function findElements(root, predicate) {
+  const found = [];
+  const visit = (value) => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (!value || typeof value !== 'object' || !('type' in value)) return;
+    if (predicate(value)) found.push(value);
+    visit(value.props?.children);
+  };
+  visit(root);
+  return found;
+}
+
+function textOf(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return '';
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return value.map(textOf).join(' ');
+  if (typeof value === 'object') return textOf(value.props?.children);
+  return '';
+}
+
+async function settle(render) {
+  let element;
+  for (let turn = 0; turn < 8; turn += 1) {
+    element = render();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return render();
+}
+
+const adminSnapshot = (bots = [
+  { id: 'xiaoqiu', displayName: '小秋', imBotId: 'im-xiaoqiu', workspace: 'D:\\bots\\xiaoqiu', charter: '温柔、细心', status: 'served' },
+  { id: 'xuanyin', displayName: '玄隐', imBotId: 'im-xuanyin', workspace: 'D:\\bots\\xuanyin', charter: '沉静、可靠', status: 'paused' },
+]) => ({
+  revision: 12,
+  bots,
+  bindings: [
+    { sessionId: 'sess-xiaoqiu-0123456789abcdef0123456789abcdef0123456789abcdef', botId: 'xiaoqiu' },
+    { sessionId: 'sess-xuanyin-fedcba9876543210fedcba9876543210fedcba9876543210', botId: 'xuanyin' },
+    { sessionId: 'sess-orphan-00112233445566778899aabbccddeeff', botId: 'archived-bot' },
+  ],
+  deliveryTargets: { revision: 3, targets: { xiaoqiu: 'meeting-minutes-dm' } },
+});
+
+function createAdminHarness(snapshot = adminSnapshot(), language = 'zh') {
+  const runtime = createHooksRuntime();
+  const plugin = pluginWithReact(runtime.React);
+  const { BotAdminPanel, MESSAGES } = spec.factory.__test;
+  const calls = [];
+  const rpcCall = async (method, payload) => {
+    calls.push([method, payload]);
+    if (method === 'snapshot') return { ok: true, value: structuredClone(snapshot) };
+    if (method === 'memories') return { ok: true, value: { items: [] } };
+    if (method === 'growth') {
+      return { ok: true, value: { profiles: [], persona: [], moments: [], reflections: [], outreachMuted: false } };
+    }
+    return { ok: true, value: structuredClone(snapshot) };
+  };
+  const t = (key) => MESSAGES[language][key] ?? key;
+  return {
+    calls,
+    t,
+    render: () => runtime.render(BotAdminPanel, { rpcCall, t }),
+  };
+}
+
+test('adminBindingsSummary scopes bindings to one Bot and degrades malformed rows safely', () => {
+  const { adminBindingsSummary, botInitial, ADMIN_TABS } = spec.factory.__test;
+  assert.deepEqual(ADMIN_TABS.map((tab) => tab.id), ['overview', 'sessions', 'memory', 'growth', 'create', 'guide']);
+  assert.deepEqual(ADMIN_TABS.filter((tab) => tab.needsBot).map((tab) => tab.id), ['sessions', 'memory', 'growth']);
+  const bindings = [
+    { sessionId: 's1', botId: 'a' }, { sessionId: 's2', botId: 'b' }, null,
+    { sessionId: 4, botId: 'a' }, { sessionId: 's3', botId: 'a' },
+  ];
+  const summary = adminBindingsSummary(bindings, 'a');
+  assert.deepEqual(summary.owned, [{ sessionId: 's1', botId: 'a' }, { sessionId: 's3', botId: 'a' }]);
+  assert.equal(summary.otherCount, 1);
+  assert.deepEqual(adminBindingsSummary(undefined, 'a'), { owned: [], otherCount: 0 });
+  assert.equal(botInitial({ displayName: '小秋' }), '小');
+  assert.equal(botInitial({ id: 'xuanyin' }), 'X');
+  assert.equal(botInitial({ displayName: '   ' }), '?');
+});
+
+test('Bot admin panel auto-selects the first Bot and keeps the overview free of binding IDs', async () => {
+  const snapshot = adminSnapshot();
+  const harness = createAdminHarness(snapshot);
+  const first = await settle(harness.render);
+  assert.equal(first.props['data-botcore-admin'], 'panel');
+  assert.equal(first.props['data-state'], 'ready');
+  assert.equal(findElements(first, (node) => node.props['data-botcore-admin-view'] === 'overview')[0].props['data-botcore-admin-view'], 'overview');
+  const tabs = findElements(first, (node) => node.props['data-botcore-admin-tab']);
+  assert.deepEqual(tabs.map((tab) => tab.props['data-botcore-admin-tab']), ['overview', 'sessions', 'memory', 'growth', 'create', 'guide']);
+  assert.equal(tabs[0].props['aria-selected'], true);
+  assert.ok(tabs.every((tab) => tab.props.disabled === false));
+  const cards = findElements(first, (node) => node.props.bot?.id && typeof node.props.onSelect === 'function');
+  assert.deepEqual(cards.map((card) => [card.props.bot.id, card.props.selected, card.props.bindingsCount]), [
+    ['xiaoqiu', true, 1], ['xuanyin', false, 1],
+  ]);
+  assert.ok(harness.calls.some(([method]) => method === 'snapshot'));
+  const visible = textOf(first);
+  assert.match(visible, /小秋/);
+  assert.match(visible, /概览/);
+  for (const binding of snapshot.bindings) assert.equal(visible.includes(binding.sessionId), false);
+  assert.deepEqual(harness.calls.filter(([method]) => method === 'memories')[0][1], { botId: 'xiaoqiu', status: 'active', limit: 50 });
+  assert.deepEqual(harness.calls.filter(([method]) => method === 'growth')[0][1], { botId: 'xiaoqiu' });
+});
+
+test('sessions tab lists only the selected Bot binding, preserves unbind, and follows Bot selection', async () => {
+  const snapshot = adminSnapshot();
+  const harness = createAdminHarness(snapshot, 'en');
+  const { MESSAGES } = spec.factory.__test;
+  let element = await settle(harness.render);
+  findElements(element, (node) => node.props['data-botcore-admin-tab'] === 'sessions')[0].props.onClick();
+  element = await settle(harness.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'sessions')[0].props['data-botcore-admin-view'], 'sessions');
+  let rows = findElements(element, (node) => node.props['data-binding-bot']);
+  assert.deepEqual(rows.map((row) => row.props['data-binding-bot']), ['xiaoqiu']);
+  let visible = textOf(element);
+  assert.ok(visible.includes(snapshot.bindings[0].sessionId));
+  assert.equal(visible.includes(snapshot.bindings[1].sessionId), false);
+  assert.equal(visible.includes(snapshot.bindings[2].sessionId), false);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-other-bindings'] === 2).length, 1);
+  const unbind = findElements(element, (node) => typeof node.type === 'function' && node.props.children === MESSAGES.en['admin.bind.unbind']);
+  assert.equal(unbind.length, 1);
+  unbind[0].props.onClick();
+  await settle(harness.render);
+  assert.deepEqual(harness.calls.find(([method]) => method === 'unbind')[1], { sessionId: snapshot.bindings[0].sessionId });
+
+  const xuanyinCard = findElements(element, (node) => node.props.bot?.id === 'xuanyin' && typeof node.props.onSelect === 'function')[0];
+  xuanyinCard.props.onSelect('xuanyin');
+  element = await settle(harness.render);
+  rows = findElements(element, (node) => node.props['data-binding-bot']);
+  assert.deepEqual(rows.map((row) => row.props['data-binding-bot']), ['xuanyin']);
+  visible = textOf(element);
+  assert.ok(visible.includes(snapshot.bindings[1].sessionId));
+  assert.equal(visible.includes(snapshot.bindings[0].sessionId), false);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'sessions').length, 1);
+  assert.ok(harness.calls.some(([method, payload]) => method === 'memories' && payload.botId === 'xuanyin'));
+});
+
+test('each admin tab renders its intended workspace and empty states disable Bot-scoped tabs', async () => {
+  const harness = createAdminHarness();
+  let element = await settle(harness.render);
+  const { MESSAGES } = spec.factory.__test;
+  const t = harness.t;
+  const visitTab = async (id) => {
+    findElements(element, (node) => node.props['data-botcore-admin-tab'] === id)[0].props.onClick();
+    element = await settle(harness.render);
+    assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === id)[0].props['data-botcore-admin-view'], id);
+    return textOf(element);
+  };
+  assert.ok((await visitTab('create')).includes(t('admin.create.title')));
+  assert.ok((await visitTab('guide')).includes(t('admin.usage.title')));
+  assert.ok(textOf(element).includes(t('admin.plugins.title')));
+  assert.ok((await visitTab('memory')).includes(t('admin.memory.title')));
+  assert.ok((await visitTab('growth')).includes(t('admin.growth.title')));
+  assert.ok((await visitTab('overview')).includes(t('admin.edit.title')));
+  assert.ok(textOf(element).includes(t('admin.control.title')));
+
+  const empty = createAdminHarness({ revision: 2, bots: [], bindings: [] }, 'en');
+  element = await settle(empty.render);
+  const tabs = findElements(element, (node) => node.props['data-botcore-admin-tab']);
+  assert.deepEqual(tabs.map((tab) => [tab.props['data-botcore-admin-tab'], tab.props.disabled]), [
+    ['overview', false], ['sessions', true], ['memory', true], ['growth', true], ['create', false], ['guide', false],
+  ]);
+  assert.ok(textOf(element).includes(MESSAGES.en['admin.empty.title']));
+  tabs[1].props.onClick();
+  element = await settle(empty.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'overview').length, 1);
+  const cta = findElements(element, (node) => typeof node.type === 'function' && node.props.children === MESSAGES.en['admin.empty.cta']);
+  assert.equal(cta.length, 1);
+  cta[0].props.onClick();
+  element = await settle(empty.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'create').length, 1);
+});
+
+test('admin tabs support keyboard navigation, skip disabled tabs, and keep the current Bot in scope', async () => {
+  const harness = createAdminHarness(adminSnapshot(), 'en');
+  let element = await settle(harness.render);
+  const { MESSAGES } = spec.factory.__test;
+  const tabs = findElements(element, (node) => node.props['data-botcore-admin-tab']);
+  const focused = [];
+  for (const tab of tabs) {
+    tab.props.ref({ focus: () => focused.push(tab.props['data-botcore-admin-tab']) });
+  }
+  let prevented = 0;
+  tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault: () => { prevented += 1; } });
+  assert.equal(prevented, 1);
+  element = await settle(harness.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'sessions')[0].props['data-botcore-admin-view'], 'sessions');
+  assert.equal(focused.at(-1), 'sessions');
+  let currentTabs = findElements(element, (node) => node.props['data-botcore-admin-tab']);
+  assert.deepEqual(currentTabs.map((tab) => tab.props.tabIndex), [-1, 0, -1, -1, -1, -1]);
+  let scope = findElements(element, (node) => node.props['data-botcore-admin'] === 'scope');
+  assert.equal(scope.length, 1);
+  assert.match(textOf(scope[0]), /小秋/);
+  assert.match(textOf(scope[0]), new RegExp(MESSAGES.en['admin.status.served']));
+
+  const nav = (key) => currentTabs.find((tab) => tab.props.tabIndex === 0).props.onKeyDown({ key, preventDefault() {} });
+  nav('End');
+  element = await settle(harness.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'guide').length, 1);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin'] === 'scope').length, 0);
+  currentTabs = findElements(element, (node) => node.props['data-botcore-admin-tab']);
+  currentTabs[5].props.onKeyDown({ key: 'Home', preventDefault() {} });
+  element = await settle(harness.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'overview').length, 1);
+
+  const empty = createAdminHarness({ revision: 2, bots: [], bindings: [] }, 'en');
+  element = await settle(empty.render);
+  const emptyTabs = findElements(element, (node) => node.props['data-botcore-admin-tab']);
+  emptyTabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  element = await settle(empty.render);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'create').length, 1);
+});
+
+test('switching Bots discards session and memory drafts owned by the previous Bot', async () => {
+  const harness = createAdminHarness(adminSnapshot(), 'en');
+  let element = await settle(harness.render);
+  const t = harness.t;
+  findElements(element, (node) => node.props['data-botcore-admin-tab'] === 'memory')[0].props.onClick();
+  element = await settle(harness.render);
+  let memoryText = findElements(element, (node) => node.type === 'textarea' && node.props.placeholder === t('admin.memory.add.placeholder'))[0];
+  let memoryKind = findElements(element, (node) => node.type === 'select' && node.props.value === 'fact')[0];
+  assert.ok(memoryText);
+  assert.ok(memoryKind);
+  memoryText.props.onChange({ target: { value: 'Xiaoqiu-only draft' } });
+  memoryKind.props.onChange({ target: { value: 'preference' } });
+  element = await settle(harness.render);
+  memoryText = findElements(element, (node) => node.type === 'textarea' && node.props.placeholder === t('admin.memory.add.placeholder'))[0];
+  assert.equal(memoryText.props.value, 'Xiaoqiu-only draft');
+  assert.equal(findElements(element, (node) => node.type === 'select' && node.props.value === 'preference').length, 1);
+
+  const toXuanyin = () => findElements(element, (node) => node.props.bot?.id === 'xuanyin' && typeof node.props.onSelect === 'function')[0];
+  toXuanyin().props.onSelect('xuanyin');
+  element = await settle(harness.render);
+  memoryText = findElements(element, (node) => node.type === 'textarea' && node.props.placeholder === t('admin.memory.add.placeholder'))[0];
+  memoryKind = findElements(element, (node) => node.type === 'select' && node.props.value === 'fact')[0];
+  assert.equal(memoryText.props.value, '');
+  assert.ok(memoryKind);
+
+  findElements(element, (node) => node.props['data-botcore-admin-tab'] === 'sessions')[0].props.onClick();
+  element = await settle(harness.render);
+  let sessionDraft = findElements(element, (node) => node.type === 'input' && node.props.placeholder === t('admin.bind.placeholderSession'))[0];
+  assert.ok(sessionDraft);
+  sessionDraft.props.onChange({ target: { value: 'session-draft-for-xuanyin' } });
+  element = await settle(harness.render);
+  sessionDraft = findElements(element, (node) => node.type === 'input' && node.props.placeholder === t('admin.bind.placeholderSession'))[0];
+  assert.equal(sessionDraft.props.value, 'session-draft-for-xuanyin');
+  findElements(element, (node) => node.props.bot?.id === 'xiaoqiu' && typeof node.props.onSelect === 'function')[0].props.onSelect('xiaoqiu');
+  element = await settle(harness.render);
+  sessionDraft = findElements(element, (node) => node.type === 'input' && node.props.placeholder === t('admin.bind.placeholderSession'))[0];
+  assert.equal(sessionDraft.props.value, '');
+});
+
+test('overview puts lifecycle controls first and collapses the edit form until requested', async () => {
+  const harness = createAdminHarness(adminSnapshot(), 'en');
+  let element = await settle(harness.render);
+  const t = harness.t;
+  let sections = findElements(element, (node) => ['control', 'edit'].includes(node.props['data-botcore-admin']));
+  assert.deepEqual(sections.map((node) => node.props['data-botcore-admin']), ['control', 'edit']);
+  let edit = sections.find((node) => node.props['data-botcore-admin'] === 'edit');
+  assert.equal(edit.props['data-open'], 'false');
+  assert.equal(findElements(edit, (node) => node.type === 'form').length, 0);
+  assert.ok(textOf(edit).includes(t('admin.edit.collapsedHint')));
+  let toggle = findElements(edit, (node) => node.props['data-botcore-edit-toggle'] === 'true')[0];
+  assert.equal(toggle.props['aria-expanded'], false);
+  assert.equal(toggle.props['aria-controls'], 'botcore-edit-body');
+  assert.equal(toggle.props.children, t('admin.edit.open'));
+  toggle.props.onClick();
+  element = await settle(harness.render);
+  sections = findElements(element, (node) => ['control', 'edit'].includes(node.props['data-botcore-admin']));
+  edit = sections.find((node) => node.props['data-botcore-admin'] === 'edit');
+  assert.equal(edit.props['data-open'], 'true');
+  toggle = findElements(edit, (node) => node.props['data-botcore-edit-toggle'] === 'true')[0];
+  assert.equal(toggle.props['aria-expanded'], true);
+  assert.equal(toggle.props.children, t('admin.edit.close'));
+  let form = findElements(edit, (node) => node.type === 'form')[0];
+  assert.ok(form);
+  assert.ok(textOf(edit).includes(t('admin.edit.workspaceHint')));
+  await form.props.onSubmit({ preventDefault() {} });
+  element = await settle(harness.render);
+  edit = findElements(element, (node) => node.props['data-botcore-admin'] === 'edit')[0];
+  assert.equal(edit.props['data-open'], 'false');
+  assert.equal(findElements(edit, (node) => node.type === 'form').length, 0);
+});
+
+test('Bot rail exposes text status and an explicit zero binding count', async () => {
+  const { MESSAGES, BotAdminCard } = spec.factory.__test;
+  const snapshot = { ...adminSnapshot([adminSnapshot().bots[0]]), bindings: [] };
+  const harness = createAdminHarness(snapshot, 'en');
+  const element = await settle(harness.render);
+  const card = findElements(element, (node) => node.props.bot?.id === 'xiaoqiu' && typeof node.props.onSelect === 'function')[0];
+  assert.equal(card.props.bindingsCount, 0);
+  const rendered = BotAdminCard(card.props);
+  assert.match(rendered.props['aria-label'], new RegExp(MESSAGES.en['admin.status.served']));
+  assert.match(rendered.props['aria-label'], new RegExp(`${MESSAGES.en['admin.bindingsCount']}: 0`));
+  const status = findElements(rendered, (node) => node.props['data-status-text'] === 'served');
+  assert.equal(status.length, 1);
+  assert.equal(status[0].props.children, MESSAGES.en['admin.status.served']);
+  const count = findElements(rendered, (node) => node.props['data-binding-count'] === 0);
+  assert.equal(count.length, 1);
+  assert.equal(count[0].props.children, '0');
+});

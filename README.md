@@ -6,7 +6,7 @@
 
 DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案与后台任务插件。
 
-![version](https://img.shields.io/badge/version-0.3.3-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.4-2f6feb)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933)
 ![dsh](https://img.shields.io/badge/dsh-%5E0.4.0--alpha.1-6f42c1)
@@ -21,7 +21,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 它是为“真的在长期做事的 Bot”准备的：会记住边界、有独立工作区、能在原生侧栏里被找到、可以在后续交流中修正对自己的理解，也可以承接可暂停、可恢复、可审计的后台任务。
 
 > [!NOTE]
-> 当前版本 `0.3.3` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
+> 当前版本 `0.3.4` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
 
 ---
 
@@ -140,7 +140,7 @@ stateDiagram-v2
 安装后由 DSH 的原生 Web 客户端加载：不另起 HTTP 服务，不持有密钥或存储句柄。
 
 - **会话内记忆视图**：已绑定且启用的会话可查看记忆、搜索、新增、确认、纠正、忘记。
-- **“Bot 管理后台”独立入口**：创建或修改 Bot、填写独立工作区、暂停/恢复/归档、绑定/解绑会话、管理私有记忆、只读查看成长概览和用量。
+- **“Bot 管理后台”独立入口**：左侧保持 Bot 列表、文字运行状态与绑定数量，右侧按“概览 / 会话与交付 / 私有记忆 / 成长 / 新建 / 使用说明”组织工作区，支持方向键与 Home/End 切换分页。概览先展示运行控制，资料编辑默认收起；会话绑定只展示当前 Bot 的紧凑条目，其他 Bot 仅显示数量；切换 Bot 会丢弃上一 Bot 的会话与记忆草稿。创建或修改 Bot、独立工作区、暂停/恢复/归档、交付目标、记忆和成长功能保持可用。
 - 宿主通过已认证的 `botcore/bot-admin` RPC 处理器执行全部写操作；可视控件隐藏不等于授权放宽。
 - 还提供原生命令 `/botcore`：`status`、`memories`、`search`、`remember`、`confirm`、`correct`、`forget`、`meetings`、`meeting`、`help`。
 
@@ -181,10 +181,10 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
-下载本次 `v0.3.3` 的预构建源码包：
+下载本次 `v0.3.4` 的预构建源码包：
 
 ```bash
-gh release download v0.3.3 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.3.tgz'
+gh release download v0.3.4 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.4.tgz'
 ```
 
 ### 2. 装入 DeepSeek Harness
