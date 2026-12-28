@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile,
 } from 'node:fs/promises';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   BOT_TASK_LIMITS, BOT_TASKS_SCHEMA_VERSION, BotTaskError, BotTaskService,
@@ -732,6 +732,74 @@ test('interrupted and failed runs are terminal without creating follow-up docume
   assert.equal(lateCompletion.duplicate, true);
   assert.equal(lateCompletion.ignored, true);
   assert.equal((await f.first.listOutbox()).length, 0);
+});
+
+test('publishArtifact imports an absolute tool-produced source into an immutable run snapshot', async (t) => {
+  const f = await makeFixture(t, { serviceOptions: { artifactMaxBytes: 32, totalArtifactMaxBytes: 64 } });
+  const task = await newTask(f.first);
+  const run = (await f.first.noteScheduleDelivery(receiptFor(task))).run;
+  const exportsDir = join(f.root, 'tool-exports');
+  await mkdir(exportsDir, { recursive: true });
+  const source = join(exportsDir, 'morning.html');
+  const bytes = '<h1>morning</h1>\n';
+  await writeFile(source, bytes);
+
+  // The model tool receives an absolute path from its file-producing tool.
+  const artifact = await f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: source, title: 'Morning brief', mediaType: 'text/html',
+  });
+  assert.equal(artifact.name, 'morning.html');
+  assert.equal(artifact.size, Buffer.byteLength(bytes));
+  assert.equal(artifact.sha256, createHash('sha256').update(bytes).digest('hex'));
+  const state = JSON.parse(await readFile(join(f.root, 'bot-tasks', 'state.json'), 'utf8'));
+  const snapshotPath = state.runs[0].artifacts[0].snapshotPath;
+  assert.equal(relative(f.root, snapshotPath).startsWith('..'), false, 'snapshot lives inside the service root');
+  assert.notEqual(snapshotPath, source);
+  await writeFile(source, 'overwritten upstream\n');
+  assert.equal(await readFile(snapshotPath, 'utf8'), bytes, 'delivery uses the private copied snapshot, not the live source');
+  assert.equal((await f.first.getRun(run.runId)).artifacts.length, 1);
+
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, relativePath: 'report.txt', sourcePath: source, title: 'Both',
+  }), { code: 'BOTTASK_INPUT_INVALID' });
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: 'relative-only.html', title: 'Relative',
+  }), (error) => error.code === 'BOTTASK_ARTIFACT_REJECTED' && error.details?.reason === 'absolute_path');
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: join(f.root, 'missing.html'), title: 'Missing',
+  }), (error) => error.code === 'BOTTASK_ARTIFACT_REJECTED' && error.details?.reason === 'not_found');
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: exportsDir, title: 'Folder',
+  }), (error) => error.code === 'BOTTASK_ARTIFACT_REJECTED' && error.details?.reason === 'not_regular_file');
+  const oversized = join(f.root, 'oversized.bin');
+  await writeFile(oversized, Buffer.alloc(33));
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: oversized, title: 'Oversized',
+  }), (error) => error.code === 'BOTTASK_ARTIFACT_REJECTED' && error.details?.reason === 'artifact_too_large');
+  assert.equal((await f.first.getRun(run.runId)).artifacts.length, 1);
+});
+
+test('absolute sourcePath rejects symlinks at any path component', async (t) => {
+  const f = await makeFixture(t);
+  const task = await newTask(f.first);
+  const run = (await f.first.noteScheduleDelivery(receiptFor(task))).run;
+  const real = join(f.root, 'real-source.txt');
+  const link = join(f.root, 'linked-source.txt');
+  await writeFile(real, 'source contents');
+  try {
+    await symlink(real, link, 'file');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'UNKNOWN', 'EINVAL'].includes(error.code)) {
+      t.skip(`symlinks are not available in this environment (${error.code})`);
+      return;
+    }
+    throw error;
+  }
+  await assert.rejects(f.first.publishArtifact({
+    sessionId: task.sessionId, sourcePath: link, title: 'Linked source',
+  }), (error) => error.code === 'BOTTASK_ARTIFACT_REJECTED' && error.details?.reason === 'symlink');
+  assert.equal((await f.first.getRun(run.runId)).artifacts.length, 0);
+  await unlink(real);
 });
 
 test('paused and cancelled tasks quarantine new native deliveries; resume allows them again', async (t) => {

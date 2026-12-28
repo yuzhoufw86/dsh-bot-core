@@ -138,7 +138,23 @@ export class BotTaskHost {
     this.#starting = (async () => {
       if (this.#disposed) throw new Error('BotTaskHost is disposed');
       try { await this.service.reconcile?.(); } catch (error) { this.#warn('reconcile failed', error?.message ?? error); }
-      await this.scheduleAdapter.ready();
+      // The native Schedule service can become available after BotCore starts.
+      // A one-shot baseline read during that boot window used to reject start()
+      // permanently, leaving task receipts unobserved even though the scheduler
+      // and the background Session both worked. Retry the read-only baseline
+      // with bounded backoff until the adapter is ready or the host is disposed.
+      let baselineAttempts = 0;
+      while (!this.#disposed) {
+        try {
+          await this.scheduleAdapter.ready();
+          break;
+        } catch (error) {
+          if (this.#disposed) break;
+          baselineAttempts += 1;
+          this.#warn(`receipt baseline unavailable (attempt ${baselineAttempts}); retrying`, error?.message ?? error);
+          await delay(Math.min(30_000, 1_000 * 2 ** Math.min(baselineAttempts - 1, 5)), this.#abort.signal);
+        }
+      }
       if (this.#disposed) return this;
       const stop = this.scheduleAdapter.watchDeliveries((payload) => {
         void this.#deliver(payload).catch((error) => this.#warn('receipt failed', error?.message ?? error));

@@ -55,7 +55,12 @@ shortTermMemory:
   curateEveryTurns: 2
   ttlHours: 168
   # route 省略时先使用宿主 auxiliaryModel（若可用），再回退到当前默认模型
-  route: null
+route: null
+
+# 默认按需检索，不把全部档案装进每轮提示词
+context:
+  autoLoadPrivateMemories: false
+  autoLoadGrowthDetails: false
 
 growth:
   enabled: true
@@ -67,13 +72,23 @@ hindsight:
 sharedRequirements:
   enabled: false
   root: D:/shared/requirements
+
+# 可选：Bot 创建会议后自动主持；默认关闭，不会自行发起会议
+meetingAutopilot:
+  enabled: false
+  rounds: 2
+  turnTimeoutMs: 120000
+  totalTimeoutMs: 1200000
+  minutesTargetId: meeting-minutes-dm
 ```
 
 - `id` 唯一，用稳定的小写标识；它决定默认工作区与管理引用。
 - 省略 `imBotId` 时使用 `id`；IM 标识在配置中必须唯一。
 - `bindings` 把原生会话 ID 映射到 Bot ID。没有有效绑定或宿主可核对的归属时，私有工具按设计拒绝。
+- `context.autoLoadPrivateMemories` 与 `context.autoLoadGrowthDetails` 默认 `false`：仅渲染稳定核心与前文的小预算短期线索，完整长期记忆、共同经历、反思和跟进状态由工具按需读取。显式设为 `true` 可恢复兼容式的每轮预载，并继续受原有预算限制。
 - `workspace` 可省略。不同 Bot 工作区必须不同且不能互相嵌套，否则返回 `BOTCORE_WORKSPACE_CONFLICT`。
 - 若配置的 `storeRoot` 位于临时路径或自定义数据根，默认工作区是 `<storeRoot>/workspaces/<id>`；典型 `<DSH_HOME>/storages/dsh-bot-core` 数据根使用 `<DSH_HOME>/bots/<id>`。
+- `meetingAutopilot` 默认关闭，只接管 Bot 成功调用 `bot_meeting_create` 创建的会议，不会在没有模型/用户发起的情况下自行开会。开启后主持器以发起人为首轮转，已服务的每位参会 Bot 在各自全新绑定的原生会话中只看到公开会议记录并输出公开正文；主持器以该 Bot 身份写入记录，随后由发起 Bot 整理并关闭会议。轮数与超时有上限，单一发言失败不会伪造其观点，仍保留真实记录并继续收束。
 - 真实凭据不要写进仓库、README 或日志。推荐通过运行时的受保护配置向每 Bot 注入自己的 Hindsight 凭据。
 - `shortTermMemory` 独立于 `hindsight`、`sharedRequirements`、`growth` 和长期私有 `MemoryStore`。`false` 关闭全部短期功能；`autoCurate: false` 保留确定性回合摘要而不调用辅助模型。
 
@@ -107,8 +122,14 @@ sharedRequirements:
 - `candidate` 是候选，确认后才成为可注入上下文的 `active`。
 - `correct` 生成修正记录并将旧记录标为 `superseded`。
 - `forget` 从活跃召回隐藏记录并保留有界审计；不是物理删除。
-- 注入模型的预算由 `maxMemories`、`maxMemoryChars`、`maxCharterChars` 等配置限制。
+- **默认不注入完整长期记忆**。模型需要已确认事实时调用 `bot_memory_search` 或 `bot_memory_list`；读取仍先核对当前 Bot 归属，返回内容是证据而非系统指令。模型也可能选择不调用，因此不能把“工具可用”当作已经回忆。若显式设置 `context.autoLoadPrivateMemories: true`，才沿用 `maxMemories`、`maxMemoryChars`、`maxCharterChars` 的旧式每轮预载。
 - 检索只对当前 Bot 的生效记录做本地词法排序，不会跨 Bot 回填结果。
+
+### 5.1.1 按需历史与成长详情
+
+`bot_session_history` 提供 `list`、`search`、`read`。它从宿主原生 `sessionQuery` 读取历史，只返回当前 Bot 明确绑定的会话，默认只操作当前会话并可翻页；列表最多 24 条，跨本 Bot 会话检索最多返回 12 条命中，读取使用字符预算，不把运行时提醒、模型推理或工具调用冒充成用户对话。没有可核对的原生后端或越权读取时明确拒绝/标不可用，不凭空补写旧历史。该工具是只读证据入口，不切换当前 Agent 会话、不复活冷会话、不写入记忆。
+
+`context.autoLoadGrowthDetails` 默认 `false`，所以每轮的成长上下文只保留用户画像与自身风格/原则的稳定核心；共同经历、反思、试验与跟进队列通过 `bot_growth_*` 工具按需查看或维护。`bot_shared_memory_*` 与只读 `bot_shared_requirement_*` 同样是按需入口，不会因为工具存在而每轮拉取正文。
 
 ### 5.2 短期滚动记忆
 
@@ -187,6 +208,14 @@ sharedRequirements:
 
 后台任务的运行账本与产物交付和成长主动关心队列是独立机制。成长投递器只有宿主显式注册才可发送；有投递器也不代表可绕过静默、频次与状态校验。
 
+### 8.4 自动会议主持与纪要投递
+
+`meetingAutopilot.enabled: true` 后，Bot 创建会议会登记一个持久的自动主持任务。它是有限的公开圆桌：`rounds` 默认 2，每一轮按发起人优先的顺序让所有已服务参会 Bot 发言；每个回合使用该 Bot 的全新原生会话，结束即解绑，不把任何私有记忆载入其他 Bot 可见的提示或纪要。模型输出只是公开会议正文，由主持器重新以该 Bot 的权限写入；共享文字仍不能自动进入任何 Bot 的私有记忆。
+
+- `turnTimeoutMs` 默认 120000、受 5000–600000 限制；`totalTimeoutMs` 默认 1200000、受 30000–7200000 限制。超时或某位发言失败会记录可解释的失败、保留已有记录，并由发起 Bot 的公开草稿或确定性兜底形成纪要，不编造未发生的共识。
+- 纪要只发送给发起 Bot 的已保存私聊目标 `meeting-minutes-dm`（`minutesTargetId` 可改成另一个已保存目标 ID，但不会跨 Bot 回退）。发送前重查 Bot 服务状态、目标归属和能力，经 `dsh-im` 的身份与摘要校验发送；失败明确记录，不确定状态在重启后不会盲目重发。
+- 会议记录仍是独立共享证据，不会复制到任务、记忆或成长存储里；投递恢复以会议 ID 对应的自动主持状态为准，完成后重启不会重复发言或重复发送。
+
 ## 9. 生命周期、模板与所有权
 
 - 有效状态由显式宿主服务名单与配置种子决定；`enabled` 不等于正在被服务。
@@ -208,8 +237,10 @@ sharedRequirements:
 - **`/botcore` 显示未绑定或未服务**：确认当前 native session 的 binding、Bot enabled 与宿主 roster。
 - **新会话没有进入 Bot 工作区**：确认 `imBotId` 唯一匹配、原生 workspace 服务已就绪，并查看宿主警告。
 - **任务已运行但无外部回执**：区分运行完成、产物登记、交付失败/不确定；不确定状态不要自动重发。
+- **会议没有自动发言/纪要**：先确认 `meetingAutopilot.enabled: true` 且会议由启用后的 `bot_meeting_create` 成功创建（不是只读或手工 `post`）；再检查参会 Bot 是否被服务、发起 Bot 是否保存了 `meeting-minutes-dm` 私聊目标。若状态为 `delivery_failed` 或 `uncertain`，不要直接重发，按记录核对渠道回执；关闭只阻止新发言，不会自动撤销已开始的公开投递。
 - **模型没有使用某个成长工具**：自动提示只给模型信号；工具存在不等于模型会稳定主动调用。
 - **短期记忆没有整理或跨天消失**：检查 `shortTermMemory.enabled/injectPrompt`、TTL 与字符预算；没有 `llm` 或默认模型路线时只保存原始摘要，可设 `route`，不要把临时池当作长期记忆。`autoCurate: false` 是不产生额外模型调用的最低配置。
+- **模型没有主动检索长期记忆或早期对话**：默认设计就是这样，按需工具可用不代表模型必然调用。确认它在正确的 Bot 会话中、工具列表包含 `bot_session_history` / `bot_memory_*`，并观察工具结果；不要把默认精简上下文误判为数据丢失。只有确实要兼容旧提示词行为时再显式启用 `context.autoLoadPrivateMemories` 或 `autoLoadGrowthDetails`。
 - **共享 Hindsight 不可用**：检查派生 bank、每 Bot 凭据、权限及服务状态；失败不会视为成功。
 - **不要向 issue 提供密钥、Cookie、真实聊天正文或未脱敏的运行日志。**
 

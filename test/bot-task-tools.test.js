@@ -174,7 +174,7 @@ test('publish requires an absolute local path and passes immutable snapshot deta
   assert.equal(result.ok, true);
   assert.match(result.report, /has not sent the file/);
   assert.deepEqual(calls.find(([name]) => name === 'publishArtifact')[1], {
-    sessionId: 'session-xiaoqiu', botId: BOT.id,
+    sessionId: 'session-xiaoqiu',
     sourcePath: 'C:\\Users\\operator\\Documents\\weekly.csv',
     title: 'Weekly export', mediaType: 'text/csv',
   });

@@ -102,7 +102,11 @@ async function makeCore(t, {
 const status = (core, id) => core.botStatus(id).status;
 
 test('host report, operator pause/resume, and archive are effective immediately on tools, prompts, and memory', async (t) => {
-  const { ctx, core, call, store } = await makeCore(t);
+  // Exercise compatibility preload here so pause/resume/archive also prove
+  // that the legacy prompt path is still subject to lifecycle checks.
+  const { ctx, core, call, store } = await makeCore(t, {
+    config: { context: { autoLoadPrivateMemories: true } },
+  });
   const aliceArgs = { agent: { session: { id: 'session-alice' } }, callId: 'call-1' };
 
   // Enabled plugin configuration is served by default (`plugin-config`

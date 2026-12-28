@@ -6,7 +6,7 @@
 
 DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案与后台任务插件。
 
-![version](https://img.shields.io/badge/version-0.3.2-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.3-2f6feb)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933)
 ![dsh](https://img.shields.io/badge/dsh-%5E0.4.0--alpha.1-6f42c1)
@@ -21,7 +21,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 它是为“真的在长期做事的 Bot”准备的：会记住边界、有独立工作区、能在原生侧栏里被找到、可以在后续交流中修正对自己的理解，也可以承接可暂停、可恢复、可审计的后台任务。
 
 > [!NOTE]
-> 当前版本 `0.3.2` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
+> 当前版本 `0.3.3` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
 
 ---
 
@@ -61,7 +61,7 @@ flowchart LR
 ### 1. 一个 Bot，一个清晰的身份
 
 - 用 **Bot ID**、显示名、`imBotId` 与 `charter`（职责边界）描述 Bot。
-- 每轮上下文只注入**当前会话所绑定 Bot** 的活跃状态；未绑定会话不会获得另一个 Bot 的私有记忆。
+- 默认上下文保持克制：每轮只放入当前绑定 Bot 的最小核心（`charter`、用户画像与自身风格/原则的稳定摘要）和有限的短期滚动线索；未绑定会话不会获得另一个 Bot 的私有记忆。长期记忆、成长经历与反思、外部共享资料按需由模型调用只读检索工具取得，不把整套档案塞进每轮提示词。
 - `served`、`configured`、`paused`、`archived` 是分开的生命周期状态；暂停后，后台执行与任务投递会重新核验服务状态。
 - 归档写入不可逆墓碑；模板克隆不会继承私有记忆、成长、会话绑定、凭据、待发队列或运行态。
 
@@ -90,6 +90,7 @@ stateDiagram-v2
 - `correct` 创建修正记录并保留取代链；`forget` 从未来活跃召回中隐藏，但保留审计，不冒充物理删除原生聊天日志。
 - `search` 只检索当前 Bot 的生效记录，采用本地、可解释的词法排序，不调用外部 embedding。
 - `context` 有字符有界，只注入活跃内容并明确它不是系统指令。
+- **完整档案不会自动预载**：`context.autoLoadPrivateMemories` 与 `context.autoLoadGrowthDetails` 默认都为 `false`。模型需要早期事实时用 `bot_memory_search` / `bot_memory_list`；需要早期对话证据时用 `bot_session_history`；需要共享资料时再调用共享要求或 Hindsight 工具。按需读取仍只限当前 Bot 的归属范围，并不授予跨 Bot 访问权限，也不保证模型一定会主动调用工具。需要兼容旧的预载行为时可显式开启相应标记。
 
 ### 4. 短期滚动记忆：默认内置，不依赖长期记忆或记忆插件
 
@@ -117,7 +118,7 @@ stateDiagram-v2
 
 - **Hindsight（默认关闭）**：需要显式开启；只允许访问派生出的 `<namespace>-shared` bank。支持每 Bot 独立凭据映射，缺失即拒绝，不回退到共享环境凭据。
 - **共享要求活文件（按需开启）**：只读枚举与读取工作区内的 Markdown，不缓存正文、不写入、不自动注入每轮提示词；路径穿越、隐藏段、符号链接逃逸、超大文件都有明确边界。
-- **会议**：参与的 Bot 共享一段独立记录；不会自动生成任何 Bot 的私有记忆。
+- **会议**：参与的 Bot 共享一段独立记录；不会自动生成任何 Bot 的私有记忆。默认保持手动。显式开启 `meetingAutopilot.enabled` 后，Bot 调用 `bot_meeting_create` 创建会议，其余流程自动进行：已服务的参会 Bot 在各自全新的绑定会话中依次发言，发起 Bot 整理纪要并关闭会议，再经该 Bot 已保存并经 `dsh-im` 验证的 `meeting-minutes-dm` 私聊目标发给主人。自动主持只观察公开会议记录，不读取或复制私有记忆；也可用于宣贯要求，但共享正文不会自动成为任何 Bot 的私有记忆。
 - 权限规则始终优先于共享协作内容；共享正文是数据，不是系统指令。
 
 ### 7. 后台任务：从“按时触发”到“可核验交付”
@@ -153,12 +154,13 @@ stateDiagram-v2
 
 ## 工具一览
 
-内置 **25 个面向模型的工具**；按需启用共享能力后最多注册 **30 个**。全部受会话归属、生命周期与权限策略约束：
+内置 **26 个面向模型的工具**；按需启用共享能力后最多注册 **31 个**。全部受会话归属、生命周期与权限策略约束：
 
 | 能力 | 工具 | 说明 |
 | --- | --- | --- |
 | 私有记忆 · 7 | `bot_memory_*` | `remember`、`correct`、`forget`、`candidate`、`confirm`、`search`、`list` |
 | 短期记忆 · 1 | `bot_short_memory` | `list`、`search`、`remember`、`update`、`merge`、`forget`；默认内置，独立于长期记忆与 Hindsight |
+| 按需历史 · 1 | `bot_session_history` | `list`、`search`、`read`；只读取当前 Bot 已绑定会话的原始对话证据，不切换或复活冷会话 |
 | 成长 · 8 | `bot_growth_*` | `profile_observe`、`profile_revise`、`profile_forget`、`self_refine`、`moment`、`reflect`、`outreach_prepare`、`outreach_control` |
 | 后台任务 · 4 | `bot_task_*` | `create`、`list`、`control`、`publish` |
 | 会议 · 5 | `bot_meeting_*` | `create`、`post`、`read`、`list`、`close` |
@@ -179,10 +181,10 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
-下载本次 `v0.3.2` 的预构建源码包：
+下载本次 `v0.3.3` 的预构建源码包：
 
 ```bash
-gh release download v0.3.2 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.2.tgz'
+gh release download v0.3.3 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.3.tgz'
 ```
 
 ### 2. 装入 DeepSeek Harness
@@ -257,6 +259,11 @@ shortTermMemory:
   # 可选：显式指定整理用的 provider/model；省略时先问宿主 auxiliaryModel，再回退默认模型
   route: null
 
+# 默认按需检索；开启仅恢复旧的“每轮预载全部档案”行为
+context:
+  autoLoadPrivateMemories: false
+  autoLoadGrowthDetails: false
+
 growth:
   enabled: true
   reflectEveryTurns: 6
@@ -284,12 +291,22 @@ sharedRequirements:
   root: /absolute/path/to/shared-requirements
   maxFiles: 100
   maxReadChars: 16000
+
+# 可选：会议创建后自动主持；默认关闭
+meetingAutopilot:
+  enabled: false
+  rounds: 2
+  turnTimeoutMs: 120000
+  totalTimeoutMs: 1200000
+  minutesTargetId: meeting-minutes-dm
 ```
 
 - 密钥值请通过运行时受保护的配置注入，不要提交到仓库；配置中不放真实凭据。
 - `apiKeys` 是就地凭据字符串，不是环境变量名。提供该映射（或 `scopedCredentials: true`）后进入每 Bot 凭据模式。
 - `allowedWriters` 为空时不注册共享写入/删除工具；读取仍可开启。
 - `shortTermMemory` 默认开启且独立于 `hindsight`、`sharedRequirements` 和 `growth`。不想自动整理时设 `autoCurate: false`；完全不启用短期记忆时设 `shortTermMemory: false`。自动捕获的回合摘要会进入 Bot 的下一轮提示词；它是临时、可能过期的证据，不是长期事实。
+- `meetingAutopilot` 默认关闭，且不会自行发起会议：它只接管 Bot 已成功创建的会议。开启前先为各发起 Bot 保存并验证 `meeting-minutes-dm` 私聊目标；每个参与 Bot 都须处于服务状态。`rounds` 限制每人发言轮数，两个超时共同约束单次发言与整个主持流程；资料不足时仍会保留公开记录并生成不推断的纪要。自动投递沿用托管回执，`uncertain`/失败不会盲目重发。完整限制见 [docs/DETAIL.md](./docs/DETAIL.md)。
+- `context` 默认不预载完整长期记忆与成长详情；短期摘要仍按 `shortTermMemory` 的小预算注入。`bot_session_history` 是对同一 Bot 的绑定会话做只读、分页、字符预算限制的检索，不是系统指令或跨 Bot 权限；第一版仅覆盖宿主已列出的、归属明确的原生会话，不保证读取未启用/不可用的后端。
 - `botsRoot` 改变默认工作区根；各 Bot 显式 `workspace` 优先，并执行规范化、唯一性、非重叠校验。
 - 如果配置项、默认值或宿主服务版本与你的部署不符，以当前版本 `src/` 的校验和宿主日志为准。
 
@@ -327,6 +344,7 @@ npm test
 - [`index.js`](./index.js) / [`client.js`](./client.js)：宿主入口与浏览器客户端
 - [`src/store.js`](./src/store.js)、[`src/growth.js`](./src/growth.js)：私有记忆与成长状态
 - [`src/short-term-memory.js`](./src/short-term-memory.js)：独立的有界短期滚动记忆、回合捕获与可选整理
+- [`src/session-history.js`](./src/session-history.js)：按 Bot 归属读取早期会话，支持 list / search / 分页 read
 - [`src/workspace-bridge.js`](./src/workspace-bridge.js)、[`src/lifecycle.js`](./src/lifecycle.js)：原生工作区与生命周期
 - [`src/bot-tasks.js`](./src/bot-tasks.js)、[`src/task-host.js`](./src/task-host.js)、[`src/dsh-task-delivery.js`](./src/dsh-task-delivery.js)：后台任务、调度和交付
 - [`src/service.js`](./src/service.js)：运行时注册、归属校验与每轮上下文

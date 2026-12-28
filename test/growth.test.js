@@ -191,6 +191,7 @@ test('growth tools inherit Bot binding, scheduled delivery uses the host adapter
     bots: [{ id: 'alice', charter: 'You are Alice.' }, { id: 'bob', charter: 'You are Bob.' }],
     bindings: { 'session-alice': 'alice', 'session-bob': 'bob' },
     growth: { minGapHours: 1, maxPerDay: 1, maxPromptChars: 1600, timeZone: 'Asia/Shanghai' },
+    context: { autoLoadPrivateMemories: true, autoLoadGrowthDetails: true },
   });
   const core = new BotCore({ ctx, config, store, clock, logger }).start();
   t.after(() => { core.dispose(); });

@@ -4,6 +4,54 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.3] - 2026-12-26
+
+### Changed
+
+- Ordinary Bot turns now default to a minimal context: stable charter,
+  user-profile and growing-self core, plus the bounded rolling short-term
+  memory. Completed long-term memory entries, earlier transcripts, growth
+  moments/reflections/checkpoints, outreach state and shared material are
+  retrieved only when needed instead of being pasted into every prompt.
+- Added `context.autoLoadPrivateMemories` and
+  `context.autoLoadGrowthDetails`, both defaulting to `false`; setting either
+  to `true` explicitly restores the previous compatibility preload path under
+  its existing size budgets. Tools, lifecycle/admission checks and Bot
+  isolation continue to apply to on-demand reads.
+
+### Added
+
+- `bot_session_history` (`list`, `search`, `read`) for read-only,
+  character-bounded and paginated retrieval of earlier native dialogue from
+  the currently bound Bot's own sessions. It excludes runtime reminders,
+  reasoning and tool traffic, reports an unavailable native backend
+  explicitly, and never switches or revives a cold Agent session.
+- Prompt guidance naming the on-demand memory, history, shared-memory and
+  shared-requirement tools without suggesting that absent material does not
+  exist.
+- Opt-in `meetingAutopilot`: after a Bot successfully creates a meeting,
+  bounded rounds run automatically in fresh Bot-bound sessions using only the
+  public transcript. The creator drafts and closes the minutes, then the
+  facilitator delivers them through that Bot's saved and verified
+  `meeting-minutes-dm` private target. Private memory is never copied into
+  the transcript, and uncertain deliveries are not resent after restart.
+
+### Verification
+
+- Added four on-demand history/context tests covering transcript filtering,
+  same-Bot list/search/read isolation, explicit unavailable-backend behavior,
+  minimal default context and opt-in legacy preload. Existing lifecycle,
+  Hindsight and manifest tests assert that compatibility preload, tool
+  registration/counts and permissions remain enforced.
+- Both the complete source suite and the unpacked public release tarball pass
+  189 tests with one optional `dsh-im` host-contract test skipped when its
+  external environment path is not set (188 pass, 1 skipped, 0 failed).
+- Added six meeting-autopilot tests for config bounds, successful bounded
+  turns, deterministic failure fallback, disabled-default manual behavior,
+  pending-delivery resume, and at-most-once restart of an interrupted send.
+  The complete source suite then passed 194 tests with one optional
+  `dsh-im` host-contract test skipped (195 total, zero failed).
+
 ## [0.3.2] - 2026-12-26
 
 ### Added

@@ -146,3 +146,35 @@ test('TaskHost allocates a pre-bound Bot session, records a receipt, captures th
   assert.equal(secondRun.deliverableStatus, 'no_content');
   assert.equal(sent.length, 1, 'stale prior assistant answer must not be delivered again');
 });
+
+test('TaskHost retries the receipt baseline until the schedule adapter is ready', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-bot-core-task-host-ready-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let attempts = 0;
+  let watched = 0;
+  const warnings = [];
+  const scheduleAdapter = {
+    async ready() {
+      attempts += 1;
+      if (attempts === 1) throw new Error('native Schedule service is still starting');
+      return this;
+    },
+    watchDeliveries() { watched += 1; return () => {}; },
+    dispose() {},
+  };
+  const core = {
+    config: { bots: [] },
+    store: { root },
+    runtime: { root },
+    logger: { info() {}, warn: (...args) => warnings.push(args.join(' ')) },
+    clock: () => new Date(),
+    runtimePolicyFor() { return {}; },
+    botStatus() { return null; },
+  };
+  const host = new BotTaskHost(core, { scheduleAdapter, delivery: {} });
+  t.after(() => host.dispose());
+  await host.start();
+  assert.equal(attempts, 2, 'startup had to retry the baseline read');
+  assert.equal(watched, 1, 'delivery watching is installed once the baseline succeeds');
+  assert.ok(warnings.some((line) => line.includes('receipt baseline unavailable (attempt 1)')));
+});

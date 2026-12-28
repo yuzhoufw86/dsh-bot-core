@@ -58,9 +58,10 @@ function fixtureArtifact() {
   const artifactsRoot = join(root, 'artifacts');
   const runId = 'run_abc';
   const runDir = join(artifactsRoot, runId);
-  mkdirSync(runDir, { recursive: true });
+  const publishedDir = join(runDir, 'published');
+  mkdirSync(publishedDir, { recursive: true });
   const name = 'report.pdf';
-  const snapshotPath = join(runDir, `artifact-${randomUUID()}.pdf`);
+  const snapshotPath = join(publishedDir, `artifact-${randomUUID()}.pdf`);
   const bytes = Buffer.from('scheduled artifact fixture');
   writeFileSync(snapshotPath, bytes);
   return { root, artifactsRoot, runId, snapshotPath, bytes, cleanup: () => rmSync(root, { recursive: true, force: true }) };
@@ -236,7 +237,8 @@ test('artifact path must be a confined snapshot of the named run and an active-t
   for (const snapshotPath of [
     join(fixture.root, `artifact-${randomUUID()}.pdf`),
     join(fixture.artifactsRoot, 'other_run', `artifact-${randomUUID()}.pdf`),
-    join(fixture.root, 'artifacts', fixture.runId, 'report.pdf'),
+    join(fixture.artifactsRoot, fixture.runId, `artifact-${randomUUID()}.pdf`),
+    join(fixture.artifactsRoot, fixture.runId, 'published', 'report.pdf'),
   ]) {
     const svc = service();
     const delivery = createDshTaskDelivery({ service: svc, artifactsRoot: fixture.artifactsRoot, resolveTargetId: () => TARGET_ID });

@@ -1,6 +1,6 @@
 {
   "name": "dsh-bot-core",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": false,
   "description": "Give every DeepSeek Harness Bot a scoped identity, private memory, native workspace and durable background tasks.",
   "license": "MIT",
@@ -31,6 +31,7 @@
     "./client": "./client.js",
     "./store": "./src/store.js",
     "./service": "./src/service.js",
+    "./session-history": "./src/session-history.js",
     "./short-term-memory": "./src/short-term-memory.js",
     "./hindsight": "./src/hindsight.js",
     "./meetings": "./src/meetings.js",

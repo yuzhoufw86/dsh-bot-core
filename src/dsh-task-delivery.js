@@ -118,28 +118,32 @@ function checkArtifactPath(args, root) {
   }
   const lexicalRoot = resolve(root);
   const lexicalFile = resolve(args.snapshotPath);
-  const lexicalRunDir = dirname(lexicalFile);
-  if (lexicalRunDir !== join(lexicalRoot, args.runId)
+  const lexicalRunDir = join(lexicalRoot, args.runId);
+  const lexicalSnapshotDir = join(lexicalRunDir, 'published');
+  if (dirname(lexicalFile) !== lexicalSnapshotDir
       || !SNAPSHOT_NAME.test(basename(lexicalFile))) {
     throw reject('artifact_rejected', 'Artifact is not a run-scoped Bot task snapshot');
   }
   let canonicalRoot;
   let canonicalRunDir;
+  let canonicalSnapshotDir;
   let canonicalFile;
   let stat;
   try {
     canonicalRoot = realpathSync.native(lexicalRoot);
     canonicalRunDir = realpathSync.native(lexicalRunDir);
+    canonicalSnapshotDir = realpathSync.native(lexicalSnapshotDir);
     canonicalFile = realpathSync.native(lexicalFile);
     stat = lstatSync(lexicalFile);
   } catch {
     throw reject('artifact_missing', 'Artifact snapshot is not available');
   }
-  // Reject a junction/symlink in either the run directory or the final file.
-  // realpath equality also rejects a link placed inside the run directory.
+  // Reject a junction/symlink in the run directory, its published directory or
+  // the final file. realpath equality also rejects a link placed inside them.
   if (canonicalRunDir !== join(canonicalRoot, args.runId)
-      || canonicalFile !== join(canonicalRunDir, basename(lexicalFile))
-      || dirname(canonicalFile) !== canonicalRunDir
+      || canonicalSnapshotDir !== join(canonicalRunDir, 'published')
+      || canonicalFile !== join(canonicalSnapshotDir, basename(lexicalFile))
+      || dirname(canonicalFile) !== canonicalSnapshotDir
       || stat.isSymbolicLink() || !stat.isFile()) {
     throw reject('artifact_rejected', 'Artifact is not a confined regular snapshot');
   }

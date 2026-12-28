@@ -73,3 +73,4 @@ export { DshScheduleAdapter, createDshScheduleAdapter } from './src/dsh-schedule
 export { createDshTaskDelivery } from './src/dsh-task-delivery.js';
 export { createDshImTargetDirectory, isDshImBotId, isDshImTargetId } from './src/dsh-im-targets.js';
 export { BotTaskHost } from './src/task-host.js';
+export { MeetingAutopilot, resolveMeetingAutopilotConfig, MEETING_AUTOPILOT_TARGET_ID } from './src/meeting-autopilot.js';

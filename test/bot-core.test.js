@@ -174,6 +174,7 @@ test('prompt injection is bounded, bot-local, and excludes non-active records', 
   const { call, ctx, core } = await fixture(t, {
     maxMemories: 3,
     maxMemoryChars: 1000,
+    context: { autoLoadPrivateMemories: true },
     bots: [
       { id: 'alice', charter: 'ALICE CHARTER' },
       { id: 'bob', charter: 'BOB CHARTER' },
@@ -213,6 +214,7 @@ test('prompt injection is bounded, bot-local, and excludes non-active records', 
 test('unbound calls fail; optional dshIm public lookup supports IM attribution; disabled Bot is paused', async (t) => {
   const { call, ctx, core } = await fixture(t, {
     bindings: { 'session-alice': 'alice' },
+    context: { autoLoadPrivateMemories: true },
     bots: [
       { id: 'alice', imBotId: 'feishu-alice', charter: 'ALICE FEISHU' },
       { id: 'paused', enabled: false },
@@ -258,6 +260,7 @@ test('tool declarations expose strict input schemas and rendered output', async 
     'bot_meeting_close', 'bot_meeting_create', 'bot_meeting_list', 'bot_meeting_post', 'bot_meeting_read',
     'bot_memory_candidate', 'bot_memory_confirm', 'bot_memory_correct', 'bot_memory_forget',
     'bot_memory_list', 'bot_memory_remember', 'bot_memory_search',
+    'bot_session_history',
     'bot_short_memory',
     'bot_task_control', 'bot_task_create', 'bot_task_list', 'bot_task_publish',
   ]);
@@ -324,17 +327,22 @@ test('entrypoint mounts without a live profile and detects corrupted state', asy
   const ctx = new FakeCtx();
   const core = apply(ctx, { storeRoot: root, bots: [{ id: 'alice' }], bindings: { 'session-alice': 'alice' } });
   t.after(() => { core.dispose(); ctx.dispose(); });
-  assert.equal(ctx.tools.registered.size, 25);
+  assert.equal(ctx.tools.registered.size, 26);
   assert.equal(typeof ctx.promptContext.text, 'function');
   const store = new MemoryStore({ root });
   await writeFile(store.pathFor('alice'), '{broken json');
   await assert.rejects(() => store.read('alice'), SyntaxError);
+  assert.match(core.renderBotContext('session-alice'), /Evolving profile unavailable/);
+  core.config.context.autoLoadPrivateMemories = true;
   assert.match(core.renderBotContext('session-alice'), /Private memory unavailable this turn/);
   assert.match(core.renderBotContextFromAssembly({ agent: { session: { id: 'session-alice' } } }), /Private memory unavailable this turn/);
 });
 
 test('completed turns passively raise a private reflection cue and growth tools connect moments, trial lessons and confirmation', async (t) => {
-  const { core, ctx, call, store } = await fixture(t, { growth: { reflectEveryTurns: 2, maxPromptChars: 6000 } });
+  const { core, ctx, call, store } = await fixture(t, {
+    growth: { reflectEveryTurns: 2, maxPromptChars: 6000 },
+    context: { autoLoadGrowthDetails: true },
+  });
   const settle = async (predicate) => {
     for (let attempt = 0; attempt < 100; attempt += 1) {
       if (await predicate()) return;

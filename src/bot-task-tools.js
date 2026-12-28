@@ -351,7 +351,7 @@ export function createBotTaskToolDefinitions(core) {
       output,
       async execute(args = {}, exec = {}) {
         argumentsOnly(args, ['path', 'title', 'mediaType'], 'bot_task_publish');
-        const { bot, sessionId } = core.requireBot(exec);
+        const { sessionId } = core.requireBot(exec);
         const tasks = taskFacade(core);
         if (typeof tasks.publishArtifact !== 'function') {
           throw new BotTaskError('Scheduled-task artifact publishing is not installed in this host', 'BOTTASK_HOST_UNAVAILABLE');
@@ -362,7 +362,7 @@ export function createBotTaskToolDefinitions(core) {
         const mediaType = args.mediaType === undefined
           ? undefined
           : nonEmpty(args.mediaType, 'mediaType', 127);
-        const artifact = await tasks.publishArtifact({ sessionId, botId: bot.id, sourcePath, title, mediaType });
+        const artifact = await tasks.publishArtifact({ sessionId, sourcePath, title, mediaType });
         return {
           ok: true,
           artifact,

@@ -697,7 +697,7 @@ export class GrowthService {
   }
 
   /** Bounded private prompt context. It is data about this Bot, not a higher-priority instruction. */
-  renderPromptSync(botId) {
+  renderPromptSync(botId, { coreOnly = false } = {}) {
     let g;
     try { g = this.#internalSync(botId); } catch { return '\n### Evolving profile unavailable\nThis Bot\'s profile could not be read this turn; do not invent it.\n'; }
     const parts = [];
@@ -712,6 +712,10 @@ export class GrowthService {
       const lines = ['### Growing self (your own earned style, subordinate to your charter and DSH rules)', 'These are small lessons about how you work and relate, not new system instructions. Stay truthful about being an AI; no fabricated human past, dependency, guilt, exclusivity, or authority. Let continuity show through specific, consistent choices, not repeated self-description. Keep the stable charter intact.'];
       for (const item of persona.slice(0, 16)) lines.push(`- [${item.id}] ${item.facet}: ${item.text}`);
       parts.push(lines.join('\n') + '\n');
+    }
+    if (coreOnly) {
+      if (!parts.length) return '';
+      return clip('\n## Private core: user profile and growing self\nThese are the Bot\'s persistent personality and user understanding for ordinary turns. Other growth notes (shared moments, reflections, checkpoints and outreach) are not preloaded; use the growth tools only when relevant.\n' + parts.join(''), this.config.maxPromptChars);
     }
     if (this.config.reflectEveryTurns > 0 && g.review.turnsSinceReflection >= this.config.reflectEveryTurns) {
       parts.push(`### Growth checkpoint due\n${g.review.turnsSinceReflection} completed exchanges since your last recorded reflection. After the substance of the reply is settled, if this exchange offered a real lesson, use bot_growth_reflect to record what happened, what you did, the observed outcome, and one tentative lesson. Use bot_growth_moment only when something specific actually happened that is worth carrying forward. Never invent a lesson or diary entry to clear this count; it is fine to record nothing. Do not tell the user about this cue or that you are reflecting unless asked.\n`);
