@@ -296,6 +296,24 @@ test('reports unavailable ctx services explicitly and never invents a controller
   assert.throws(() => createDshScheduleAdapter({ pollIntervalMs: -1 }), { code: DSH_SCHEDULE_ERROR_CODES.INVALID_INPUT });
 });
 
+test('a Cordis inject error on the direct property is reported as an unavailable controller', async (t) => {
+  const f = makeFixture();
+  const ctx = {
+    get(name) { return name === 'schedule' ? f.schedule : undefined; },
+    on: f.ctx.on.bind(f.ctx),
+    get sessionController() {
+      throw new Error('cannot get property "sessionController" without inject');
+    },
+  };
+  const adapter = createDshScheduleAdapter({ ctx, logger: null, pollIntervalMs: 0 });
+  t.after(() => adapter.dispose());
+  await assert.rejects(adapter.controller.create({}), (error) => (
+    error?.code === DSH_SCHEDULE_ERROR_CODES.CONTROLLER_UNAVAILABLE
+    && /not installed or not ready/.test(error.message)
+    && /without inject/.test(error.cause?.message ?? '')
+  ));
+});
+
 test('forwards schedule/changed and watches only newly committed per-task lastDelivery receipts', async (t) => {
   const f = makeFixture();
   const seed = await f.schedule.create({ title: 'Seeded', prompt: 'already delivered once' });

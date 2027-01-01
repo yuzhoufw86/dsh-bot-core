@@ -28,6 +28,7 @@ export const MEETING_AUTOPILOT_TARGET_ID = 'meeting-minutes-dm';
 const MAX_MINUTES_CHARS = 8000;
 const MAX_TRANSCRIPT_PROMPT_CHARS = 48000;
 const MAX_TURN_ERRORS = 8;
+const CONTROLLER_READY_DELAYS = [150, 300, 600, 1000, 1500, 2000, 3000];
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -51,6 +52,10 @@ export function resolveMeetingAutopilotConfig(raw = {}) {
     rounds: clampInt(raw.rounds, 2, 1, 5),
     turnTimeoutMs: clampInt(raw.turnTimeoutMs, 120000, 5000, 600000),
     totalTimeoutMs: clampInt(raw.totalTimeoutMs, 1200000, 30000, 7200000),
+    // Per participant, so one slow response cannot consume another's chance.
+    followupTimeoutMs: clampInt(raw.followupTimeoutMs, 90000, 15000, 600000),
+    followupAttempts: clampInt(raw.followupAttempts, 2, 1, 3),
+    maxConsecutiveTurnFailures: clampInt(raw.maxConsecutiveTurnFailures, 3, 1, 10),
     minutesTargetId: targetId,
   });
 }
@@ -94,6 +99,14 @@ function displayNameFor(core, botId) {
 
 function speakerOrder(meeting) {
   return [meeting.createdBy, ...meeting.participants.filter((id) => id !== meeting.createdBy)];
+}
+
+function advanceSpeaker(state, participantCount) {
+  state.speakerIndex += 1;
+  if (state.speakerIndex >= participantCount) {
+    state.round += 1;
+    state.speakerIndex = 0;
+  }
 }
 
 function transcriptForPrompt(core, meeting, maxChars = MAX_TRANSCRIPT_PROMPT_CHARS) {
@@ -147,6 +160,27 @@ function fallbackMinutesBody(core, meeting) {
   ].join('\n');
 }
 
+function followupPrompt(core, meeting, state, botId) {
+  const name = displayNameFor(core, botId);
+  return [
+    `【自动会议 · 参会者会后回应 · ${name}】`,
+    `你是：${name}（${botId}）。会议《${meeting.title}》已经结束；以下是你收到的最终纪要：\n\n${state.minutesText}`,
+    '请以第一人称独立回应，不要替其他参会者发言，也不要新增纪要里没有的事实或决定。依次写清：\n1. 你理解的核心结论；\n2. 与你原发言一致或需要保留的分歧；\n3. 你认领或需要跟进的行动（若没有，明确说“无”）。',
+    '只输出一份简洁正文，不超过约 500 字，不要代码围栏或工具调用。主持人会把你的回应作为你个人的会议学习记录写入你名下的长期记忆；这段回应不会自动成为公共会议发言。',
+  ].join('\n\n');
+}
+
+function followupSummary(participants, state) {
+  const stored = state.followups.filter((entry) => entry.status === 'stored');
+  if (!stored.length) return '';
+  const warnings = state.followups.filter((entry) => entry.status !== 'stored');
+  return [
+    '【参会者回应与各自记忆】',
+    ...stored.map((entry) => `${participants.nameFor(entry.botId)}（${entry.botId}）：\n${entry.response}\n（已存入其本人长期记忆 ${entry.memoryId}）`),
+    ...(warnings.length ? [`未完成会后回应的参会者：${warnings.map((entry) => participants.nameFor(entry.botId)).join('、')}；原因见上方自动主持提示。`] : []),
+  ].join('\n\n');
+}
+
 function minutesText(core, meeting, state, body, closedLabel = '自动收束') {
   const names = meeting.participants.map((id) => displayNameFor(core, id)).join('、');
   const warningLine = state.warnings.length
@@ -158,8 +192,8 @@ function minutesText(core, meeting, state, body, closedLabel = '自动收束') {
 
 function validateStoredState(value, meetingId) {
   if (!isRecord(value) || value.version !== MEETING_AUTOPILOT_VERSION || value.meetingId !== meetingId) return false;
-  if (!['running', 'interrupted', 'completed', 'failed', 'delivery_failed'].includes(value.status)) return false;
-  if (!['discussion', 'minutes', 'close', 'delivery', 'done'].includes(value.phase)) return false;
+  if (!['running', 'interrupted', 'completed', 'completed_with_warnings', 'failed', 'delivery_failed'].includes(value.status)) return false;
+  if (!['discussion', 'minutes', 'close', 'followup', 'delivery', 'done'].includes(value.phase)) return false;
   return typeof value.creatorId === 'string' && Number.isInteger(value.round) && Number.isInteger(value.speakerIndex)
     && isRecord(value.delivery) && Array.isArray(value.warnings) && Array.isArray(value.turns);
 }
@@ -170,7 +204,6 @@ function validateStoredState(value, meetingId) {
  */
 export class MeetingAutopilot {
   #runs = new Map();
-  #controller = null;
   #stopped = false;
 
   constructor(core, { config, root, logger = core?.logger } = {}) {
@@ -284,9 +317,11 @@ export class MeetingAutopilot {
       rounds: this.config.rounds,
       round: 0,
       speakerIndex: 0,
+      consecutiveTurnFailures: 0,
       transcriptSeq: 0,
       turns: [],
       warnings: [],
+      followups: [],
       minutesText: null,
       minutesGenerated: false,
       delivery: {
@@ -314,18 +349,27 @@ export class MeetingAutopilot {
       return;
     }
     this.logger?.warn?.(`[meeting-autopilot] meeting ${meetingId} failed:`, error?.message ?? error);
-    if (state.status !== 'completed') {
+    if (!['completed', 'completed_with_warnings'].includes(state.status)) {
       state.status = 'failed';
       state.lastError = errorSummary(error);
       try { this.#touch(state); } catch { /* preserve the in-memory failure */ }
     }
   }
 
-  async #controllerForTurn() {
-    if (this.core.sessionController && typeof this.core.sessionController.create === 'function') {
-      return this.core.sessionController;
+  async #resolveController() {
+    const ctx = this.core.ctx;
+    let candidate;
+    try {
+      candidate = typeof ctx?.get === 'function' ? ctx.get('sessionController') : undefined;
+    } catch {
+      candidate = undefined;
     }
-    if (this.#controller) return this.#controller;
+    if (!candidate) {
+      try { candidate = this.core.sessionController; } catch { candidate = undefined; }
+    }
+    if (candidate && typeof candidate.create === 'function' && typeof candidate.prompt === 'function' && typeof candidate.wait === 'function') {
+      return candidate;
+    }
     const tasks = this.core.tasks;
     if (!tasks || typeof tasks.start !== 'function') throw new Error('Native session controller is unavailable');
     await tasks.start();
@@ -333,14 +377,32 @@ export class MeetingAutopilot {
     if (!controller || typeof controller.create !== 'function' || typeof controller.prompt !== 'function' || typeof controller.wait !== 'function') {
       throw new Error('Native session controller does not expose create/prompt/wait');
     }
-    this.#controller = controller;
+    // Do not retain a controller past the context that owns it. A later turn
+    // resolves the live host service again after restart or HMR replacement.
     return controller;
+  }
+
+  async #controllerForTurn(run) {
+    let lastError;
+    for (let attempt = 0; attempt <= CONTROLLER_READY_DELAYS.length; attempt += 1) {
+      if (run?.abort?.signal?.aborted) throw abortError(run);
+      try {
+        const controller = await this.#resolveController();
+        if (controller) return controller;
+      } catch (error) {
+        lastError = error;
+      }
+      const delay = CONTROLLER_READY_DELAYS[attempt];
+      if (!delay) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    throw lastError ?? new Error('Native session controller is unavailable');
   }
 
   async #ask(meeting, botId, text, { stage, round, budgetMs }, run) {
     if (run.abort.signal.aborted) throw abortError(run);
     if (budgetMs <= 0) throw new Error('Meeting autopilot time budget exhausted');
-    const controller = await this.#controllerForTurn();
+    const controller = await this.#controllerForTurn(run);
     const policy = this.core.runtimePolicyFor(botId);
     const sessionId = randomUUID();
     this.core.bindSession(sessionId, botId);
@@ -438,7 +500,7 @@ export class MeetingAutopilot {
   async #run(meetingId, run) {
     const meeting = await this.core.meetingStore.read(meetingId);
     let state = this.readState(meetingId) ?? this.#newState(meeting, positiveNow(this.core));
-    if (state.status === 'completed') return;
+    if (['completed', 'completed_with_warnings'].includes(state.status)) return;
     if (state.delivery?.status === 'sending') {
       state.delivery = { ...state.delivery, status: 'uncertain' };
       state.status = 'delivery_failed';
@@ -477,6 +539,15 @@ export class MeetingAutopilot {
         break;
       }
       const speaker = order[state.speakerIndex];
+      const noteTurnFailure = (warning) => {
+        state.warnings.push(warning);
+        state.consecutiveTurnFailures = (Number.isInteger(state.consecutiveTurnFailures) ? state.consecutiveTurnFailures : 0) + 1;
+        advanceSpeaker(state, order.length);
+        if (state.consecutiveTurnFailures >= this.config.maxConsecutiveTurnFailures || Date.now() >= deadline) {
+          state.phase = 'minutes';
+        }
+        this.#touch(state);
+      };
       const prompt = discussionPrompt(this.core, current, state, speaker, state.round, rounds);
       let text;
       try {
@@ -488,33 +559,24 @@ export class MeetingAutopilot {
       } catch (error) {
         if (run.abort.signal.aborted) throw error;
         const warning = { stage: 'discussion', botId: speaker, round: state.round, ...errorSummary(error) };
-        state.warnings.push(warning);
-        state.phase = 'minutes';
-        this.#touch(state);
-        break;
+        noteTurnFailure(warning);
+        continue;
       }
       text = clampText(stripCodeFence(text), 4000);
       if (!text) {
-        state.warnings.push({ stage: 'discussion', botId: speaker, round: state.round, message: '模型未返回公开正文' });
-        state.phase = 'minutes';
-        this.#touch(state);
-        break;
+        noteTurnFailure({ stage: 'discussion', botId: speaker, round: state.round, code: 'EMPTY_REPLY', message: '模型未返回公开正文' });
+        continue;
       }
       try {
         const posted = await this.core.postMeeting(speaker, { meetingId, kind: 'statement', text });
         state.transcriptSeq = posted.message.seq;
       } catch (error) {
-        state.warnings.push({ stage: 'discussion', botId: speaker, round: state.round, ...errorSummary(error) });
-        state.phase = 'minutes';
-        this.#touch(state);
-        break;
+        noteTurnFailure({ stage: 'discussion', botId: speaker, round: state.round, ...errorSummary(error) });
+        continue;
       }
       state.turns.push({ round: state.round, botId: speaker, seq: state.transcriptSeq, chars: text.length });
-      state.speakerIndex += 1;
-      if (state.speakerIndex >= order.length) {
-        state.round += 1;
-        state.speakerIndex = 0;
-      }
+      state.consecutiveTurnFailures = 0;
+      advanceSpeaker(state, order.length);
       this.#touch(state);
     }
 
@@ -568,9 +630,108 @@ export class MeetingAutopilot {
     this.#touch(state);
     if (run.abort.signal.aborted) throw abortError(run);
 
+    // Phase 3b: each participant gets a fresh private-speaking turn after the
+    // close, reads the final minutes, and records their own understanding in
+    // their own durable memory. The shared transcript is not modified. Older
+    // persisted states have no followups array and keep their old recovery path.
+    if (Array.isArray(state.followups)) {
+      if (!state.followups.length) {
+        for (const botId of [...new Set(speakerOrder(current))]) {
+          state.followups.push({ botId, status: 'pending', response: null, memoryId: null, attempts: 0, error: null });
+        }
+      }
+      state.phase = 'followup';
+      this.#touch(state);
+      const perParticipantBudget = Math.max(1, Math.min(this.config.turnTimeoutMs, this.config.followupTimeoutMs));
+      const source = { channel: 'meeting', role: 'participant-followup', meetingId };
+      for (const entry of state.followups) {
+        if (entry.status === 'stored' || run.abort.signal.aborted) continue;
+        let failure = null;
+        if (!entry.response) {
+          const deadline = Date.now() + perParticipantBudget;
+          let lastError = null;
+          for (let attempt = 0; attempt < this.config.followupAttempts; attempt += 1) {
+            if (run.abort.signal.aborted) throw abortError(run);
+            const budget = deadline - Date.now();
+            if (budget <= 0) {
+              lastError = lastError ?? new Error('会后回应时间预算已用完');
+              break;
+            }
+            entry.attempts = (Number.isInteger(entry.attempts) ? entry.attempts : 0) + 1;
+            try {
+              const raw = await this.#ask(current, entry.botId, followupPrompt(this.core, current, state, entry.botId), {
+                stage: 'followup', round: state.round, budgetMs: budget,
+              }, run);
+              const response = clampText(stripCodeFence(raw), 1200);
+              if (!response) throw new Error('模型未返回会后回应');
+              entry.response = response;
+              entry.respondedAt = positiveNow(this.core);
+              entry.error = null;
+              entry.status = 'responded';
+              lastError = null;
+              this.#touch(state);
+              break;
+            } catch (error) {
+              if (run.abort.signal.aborted) throw error;
+              lastError = error;
+              entry.status = 'failed';
+              entry.error = errorSummary(error);
+              this.#touch(state);
+              if (attempt + 1 < this.config.followupAttempts && deadline - Date.now() > 0) {
+                await new Promise((resolve) => setTimeout(resolve, Math.min(200, Math.max(0, deadline - Date.now()))));
+              }
+            }
+          }
+          if (!entry.response) failure = lastError ?? new Error('模型未返回会后回应');
+        }
+        // A persisted response is progress: after a crash/retry only the
+        // durable per-Bot memory write remains, rather than asking again.
+        if (entry.response && entry.status !== 'stored') {
+          try {
+            const saved = await this.core.addMemory(entry.botId, {
+              kind: 'experience',
+              text: `【会议《${current.title}》会后回应】${entry.response}`,
+            }, source, { status: 'active', origin: 'meeting_participant_followup' });
+            entry.memoryId = saved?.id;
+            if (!entry.memoryId) throw new Error('长期记忆未返回记录 id');
+            if (this.core.shortTermMemory?.config?.enabled) {
+              try {
+                await this.core.shortTermMemory.remember(entry.botId, {
+                  kind: 'context', text: `会议《${current.title}》会后回应：${entry.response}`,
+                }, source);
+              } catch (error) {
+                state.warnings.push({ stage: 'followup-short-term', botId: entry.botId, ...errorSummary(error) });
+              }
+            }
+            entry.status = 'stored';
+            entry.storedAt = positiveNow(this.core);
+            entry.error = null;
+            failure = null;
+          } catch (error) {
+            if (run.abort.signal.aborted) throw error;
+            entry.status = 'failed';
+            entry.error = errorSummary(error);
+            failure = error;
+          }
+        }
+        if (entry.status !== 'stored' && failure) {
+          state.warnings.push({ stage: 'followup', botId: entry.botId, ...(entry.error ?? errorSummary(failure)) });
+        }
+        this.#touch(state);
+      }
+    }
+    if (run.abort.signal.aborted) throw abortError(run);
+    const followupsComplete = !Array.isArray(state.followups) || state.followups.every((entry) => entry.status === 'stored');
+    const finalStatus = followupsComplete ? 'completed' : 'completed_with_warnings';
+    const incompleteFollowups = followupsComplete ? null : {
+      code: 'followup_incomplete',
+      message: '纪要已发送，但有参会者未能完成会后回应或写入本人记忆；详见会话状态与纪要提示',
+    };
+
     // Phase 4: checked private DM to the creator's saved meeting-minutes target.
     if (state.delivery?.status === 'sent') {
-      state.status = 'completed';
+      state.status = finalStatus;
+      state.lastError = incompleteFollowups;
       state.completedAt = positiveNow(this.core);
       state.phase = 'done';
       this.#touch(state);
@@ -579,12 +740,15 @@ export class MeetingAutopilot {
     state.delivery = { ...state.delivery, targetId: this.config.minutesTargetId, status: 'sending', attemptedAt: positiveNow(this.core) };
     this.#touch(state);
     try {
-      const receipt = await this.#sendMinutes(current, state.minutesText);
+      const roster = { nameFor: (botId) => displayNameFor(this.core, botId) };
+      const summary = Array.isArray(state.followups) ? followupSummary(roster, state) : '';
+      const deliveryText = `${state.minutesText}${summary ? `\n\n${summary}` : ''}`;
+      const receipt = await this.#sendMinutes(current, deliveryText);
       state.delivery = { ...state.delivery, ...receipt, status: 'sent', sentAt: positiveNow(this.core) };
-      state.status = 'completed';
+      state.status = finalStatus;
       state.completedAt = positiveNow(this.core);
       state.phase = 'done';
-      state.lastError = null;
+      state.lastError = incompleteFollowups;
       this.#touch(state);
     } catch (error) {
       state.delivery = { ...state.delivery, status: 'failed', failedAt: positiveNow(this.core), error: errorSummary(error) };

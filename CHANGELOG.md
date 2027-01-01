@@ -4,6 +4,47 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.5] - 2027-01-01
+
+### Fixed
+
+- Completed native Bot turns now have a second, idempotent capture path on
+  `turn-stopping` when the `session/event` listener is not delivered by the
+  running host. This fills the short-term pool only from the Bot's own durable
+  completed turn and never captures a failed or unfinished turn. The hook waits
+  for the exact turn that stopped, bounded by retry backoff, instead of treating
+  an older completed turn as success. `session/event` observation is registered
+  globally and Bot membership is resolved against the live lifecycle roster
+  rather than a startup-time empty snapshot.
+- When the host lacks proactive attachment delivery, a registered Bot task
+  snapshot can be delivered as a checked text notice explicitly marked
+  `attachmentDelivered: false`. The original `unsupported_message` fallback no
+  longer discards the whole delivery; no notice is reported as an attachment.
+- Meetings now give each served participant a separate post-meeting response
+  turn over the final minutes. Their own understanding, retained disagreement
+  and actions are persisted to their own long-term and short-term memory before
+  the creator's minutes DM reports them. Each participant gets an independent
+  time budget and bounded retry count; an already persisted response is resumed
+  without asking the model again. Failed follow-ups remain warnings, never
+  fabricated memories, and a delivered meeting with incomplete follow-ups is
+  recorded as `completed_with_warnings` rather than `completed`.
+- Meeting autopilot resolves optional native controller services through
+  `ctx.get()` with a bounded readiness retry. A Cordis inject error on a direct
+  property read no longer masquerades as a missing controller, and one failed
+  discussion speaker no longer cancels all remaining speakers; the configured
+  consecutive-failure bound still ends discussion safely.
+
+### Added
+
+- Due growth review: after `reflectEveryTurns`, the host asks the model to
+  reflect over a bounded window of that Bot's own recent short-term evidence.
+  Only a valid, explicit model-authored reflection is stored, with periodic
+  trigger and review-channel provenance; a declined or malformed reply does
+  not count as a reflection. Already-due reviews are also queued once at
+  startup to catch up after a restart. Review waits for durable turn capture
+  but not for optional LLM curation, so a curator that later forgets an
+  ephemeral entry cannot erase the evidence before the review reads it.
+
 ## [0.3.4] - 2026-12-28
 
 ### Changed

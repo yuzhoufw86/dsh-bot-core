@@ -19,6 +19,7 @@ import { createBotSessionHistoryToolDefinitions } from './session-history.js';
 import { BotDeliveryTargetStore } from './delivery-target-store.js';
 import { BotTaskHost } from './task-host.js';
 import { MeetingAutopilot, resolveMeetingAutopilotConfig } from './meeting-autopilot.js';
+import { GrowthReviewAutopilot } from './growth-review.js';
 import {
   ShortTermMemoryService,
   resolveShortTermMemoryConfig,
@@ -274,6 +275,7 @@ export class BotCore {
     });
     this._runtimePolicyBridgeFactory = runtimePolicyBridge;
     this.growth = new GrowthService({ store: this.store, bots: this.config.bots, config: this.config.growth, clock, logger: this.logger });
+    this.growthReview = new GrowthReviewAutopilot(this, { logger: this.logger });
     this.shortTermMemory = this.config.shortTermMemory.enabled
       ? new ShortTermMemoryService({
         root: this.runtime.root,
@@ -326,6 +328,12 @@ export class BotCore {
       try { this.#configuredBot(botId); return true; } catch { return false; }
     });
     this.growth.start();
+    try {
+      const queued = this.growthReview?.resumeDue?.() ?? 0;
+      if (queued > 0) this.logger?.info?.(`[bot-core] queued ${queued} already-due growth review(s) for startup catch-up`);
+    } catch (error) {
+      this.logger?.warn?.('[bot-core] growth review startup catch-up skipped:', error?.message ?? error);
+    }
     if (this.shortTermMemory && typeof this.ctx?.on === 'function') {
       try {
         // Durable completed-turn observation only. Auxiliary consolidation is
@@ -335,9 +343,10 @@ export class BotCore {
             const sessionId = session?.id;
             if (typeof sessionId !== 'string') return null;
             const bot = this.botForSession(sessionId);
-            if (!bot || bot.enabled !== true) return null;
-            const status = this.lifecycle.status(bot.id);
-            return status.served && status.admission ? bot.id : null;
+            // Binding and configuration establish memory ownership. Lifecycle
+            // admission is a delivery concern and must not silently disable
+            // private working memory for already-bound, enabled Bots.
+            return bot && bot.enabled !== false ? bot.id : null;
           } catch {
             return null;
           }
@@ -353,12 +362,20 @@ export class BotCore {
         // passive observation: no extra model call and no blocking the reply.
         const dispose = this.ctx.on('agent/turn-stopping', (payload) => {
           try {
-            if (this.config.growth.enabled === false || this.config.growth.reflectEveryTurns === 0) return;
-            if (['interrupted', 'aborted'].includes(payload?.stopReason) || payload?.aborted || payload?.interrupted) return;
             const sessionId = payload?.agent?.session?.id ?? payload?.session?.id;
             const bot = sessionId ? this.botForSession(sessionId) : null;
+            const session = payload?.agent?.session ?? payload?.session;
+            if (bot && this.shortTermMemory && session) {
+              // Safety net independent of session/event delivery. It reads only
+              // durable turn/end records; idempotency lives in memory storage.
+              this.shortTermMemory.observeTurnStopping(bot.id, session, { turn: payload?.turn });
+            }
+            if (this.config.growth.enabled === false || this.config.growth.reflectEveryTurns === 0) return;
+            if (['interrupted', 'aborted'].includes(payload?.stopReason) || payload?.aborted || payload?.interrupted) return;
             if (!bot) return;
-            void this.growth.noteTurn(bot.id).catch((error) => {
+            void this.growth.noteTurn(bot.id).then((result) => {
+              if (result?.due) this.growthReview?.kick(bot.id);
+            }).catch((error) => {
               this.logger?.warn?.(`[bot-core] growth turn count skipped for ${bot.id}:`, error?.message ?? error);
             });
           } catch (error) {
@@ -449,6 +466,8 @@ export class BotCore {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    try { this.growthReview?.stop?.(); } catch (error) { this.logger?.warn?.('[bot-core] growth review disposal warning:', error?.message ?? error); }
+    this.growthReview = null;
     try { this.meetingAutopilot?.stop?.(); } catch (error) { this.logger?.warn?.('[bot-core] meeting autopilot disposal warning:', error?.message ?? error); }
     this.meetingAutopilot = null;
     try { this.tasks?.dispose?.(); } catch (error) { this.logger?.warn?.('[bot-core] scheduled-task host disposal warning:', error?.message ?? error); }

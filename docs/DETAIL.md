@@ -88,7 +88,7 @@ meetingAutopilot:
 - `context.autoLoadPrivateMemories` 与 `context.autoLoadGrowthDetails` 默认 `false`：仅渲染稳定核心与前文的小预算短期线索，完整长期记忆、共同经历、反思和跟进状态由工具按需读取。显式设为 `true` 可恢复兼容式的每轮预载，并继续受原有预算限制。
 - `workspace` 可省略。不同 Bot 工作区必须不同且不能互相嵌套，否则返回 `BOTCORE_WORKSPACE_CONFLICT`。
 - 若配置的 `storeRoot` 位于临时路径或自定义数据根，默认工作区是 `<storeRoot>/workspaces/<id>`；典型 `<DSH_HOME>/storages/dsh-bot-core` 数据根使用 `<DSH_HOME>/bots/<id>`。
-- `meetingAutopilot` 默认关闭，只接管 Bot 成功调用 `bot_meeting_create` 创建的会议，不会在没有模型/用户发起的情况下自行开会。开启后主持器以发起人为首轮转，已服务的每位参会 Bot 在各自全新绑定的原生会话中只看到公开会议记录并输出公开正文；主持器以该 Bot 身份写入记录，随后由发起 Bot 整理并关闭会议。轮数与超时有上限，单一发言失败不会伪造其观点，仍保留真实记录并继续收束。
+- `meetingAutopilot` 默认关闭，只接管 Bot 成功调用 `bot_meeting_create` 创建的会议，不会在没有模型/用户发起的情况下自行开会。开启后主持器以发起人为首轮转，已服务的每位参会 Bot 在各自全新绑定的原生会话中只看到公开会议记录并输出公开正文；主持器以该 Bot 身份写入记录，随后由发起 Bot 整理并关闭会议。单个发言者失败会记录警告并让其余发言者继续，连续失败达到 `maxConsecutiveTurnFailures`（默认 3）才提前收束。会后每位已服务的参会者再以第一人称独立回应纪要与自己的行动，各有 `followupTimeoutMs`（默认 90 秒）预算和 `followupAttempts`（默认 2，范围 1–3）次尝试；只有真实返回的非空回应才写入其本人长期记忆及短期记忆，真实落盘的条目随后附入纪要私聊。回应与模型调用完成后先持久化为 `responded`，重启后只继续入账，不重复询问模型。轮数与超时有上限，失败不会伪造观点或学习记录；纪要成功投递但存在未完成会后回应时状态为 `completed_with_warnings`，并在纪要中列出缺口。可选原生控制器通过 `ctx.get()` 与有界就绪等待解析，不使用会触发 Cordis inject 错误的直接属性读取。
 - 真实凭据不要写进仓库、README 或日志。推荐通过运行时的受保护配置向每 Bot 注入自己的 Hindsight 凭据。
 - `shortTermMemory` 独立于 `hindsight`、`sharedRequirements`、`growth` 和长期私有 `MemoryStore`。`false` 关闭全部短期功能；`autoCurate: false` 保留确定性回合摘要而不调用辅助模型。
 
@@ -135,7 +135,7 @@ meetingAutopilot:
 
 `shortTermMemory` 默认开启，适合“只想让 Bot 在当前工作上下文中接着做事，但不启用长期记忆或额外记忆插件”的用法。它不导入长期私有记忆存储，不调用 Hindsight，也不把摘要自动提升为长期事实。
 
-- **捕获**：监听已达成的原生 `session/event`，只在 `turn/end` 的 `reason.kind === 'completed'` 且存在 Bot 归属时处理。通过 `session.readEvents` 只读取该完成回合的事件，把非 `runtime-context` 的 `user/message` 与 `assistant/message` 压成一条 `context` 原始摘要；不调用模型。捕获物若匹配凭据特征则拒收。非完成、取消、失败或无法确认归属的回合不会写入。
+- **捕获**：全局监听原生 `session/event`，只在 `turn/end` 的 `reason.kind === 'completed'` 且存在 Bot 归属时处理。`turn-stopping` 是可选的幂等安全网，绑定到触发它的准确 `turn`，在该回合的终态事件尚未落盘时按有界退避等待，不把更早的完成回合误当成当前成功。通过 `session.readEvents` 只读取该完成回合的事件，把非 `runtime-context` 的 `user/message` 与 `assistant/message` 压成一条 `context` 原始摘要；不调用模型。Bot 成员资格按已加载的生命周期名册动态核对，不在启动时快照空名单。捕获物若匹配凭据特征则拒收。非完成、取消、失败或无法确认归属的回合不会写入。
 - **隔离与存储**：每 Bot 独立保存为 `<storeRoot>/short-term-memory/<botId>.json`。读取注入与模型工具调用都执行 Bot 归属/生命周期检查，不跨 Bot 回填。它是有界临时池，不是权限或审计账本。
 - **预算与注入**：默认 `enabled: true`、`injectPrompt: true`、`ttlHours: 168`、`maxEntries: 12`、`maxEntryChars: 320`、`maxTotalChars: 1600`、`maxPromptEntries: 6`、`maxPromptChars: 700`。每轮只在当前 Bot 的提示词中注入未过期条目，按更新时间选最近若干条并截断到字符预算；文本明确标注为不可信的历史证据、不是系统指令。用户可用 `maxPromptEntries: 0` 或 `maxPromptChars: 0` 关闭注入但保留工具池。
 - **可选整理**：`autoCurate` 默认 `true`，每 `curateEveryTurns: 2` 个完成回合合并触发一次；同一 Bot 同时只有一次整理，期间新回合合并为下一轮。它优先声明宿主 `auxiliaryModel` 槽位；无专用路线时回退到当前默认模型，也可配置 `shortTermMemory.route: { provider, model }`。调用预算默认 `maxInputChars: 6500`、`maxOutputTokens: 700`、`curationTimeoutMs: 30000`、`maxOperations: 8`。整理模型可以添加、更新、合并或忘记条目；只接受有界 JSON 操作并再次过滤凭据。超时、调用失败、畸形 JSON 或模型重启不会清空/污染原始池，未审核项保留在 `pending` 等待后续或手动 `curate`。没有可用模型路线时仍有确定性的自动捕获，自动整理跳过。
@@ -151,6 +151,7 @@ meetingAutopilot:
 - **共同经历** `moments`：有界保存，活跃内容会过期淡出；不是每条对话的流水账。
 - **反思与练习**：记录情境、自己的回应、真实结果和可选的小经验；后续实际观察可用于确认、调整或放弃。
 - **自动反思提示**：宿主按完成回合数在下一轮上下文中给模型一条有界提醒；本身不调用模型，也不保证模型必须写下内容。
+- **到期自动反思**：默认提醒计数到期时，宿主读取最多 8 条该 Bot 最新短期记忆（每 Bot 独立、证据有界）发起一次直接模型审查，由模型选择 `reflect: true` 并给出情境／回应／结果／可选经验，或明确拒绝。审查只等待回合原始摘要落盘，不等待可选的 LLM 整理完成；因此整理模型之后遗忘某条临时记录，也不会抢走本次审查所依据的原始证据。启动时会对已经到期的 Bot 补排一次审查，之后仍由完成回合的计数触发；重复到期信号合并。只有合法的模型反思才由宿主写入成长档案，触发方式为 `periodic`、渠道为自动审查并在来源中记录证据条数；拒绝、畸形或空输出不增加已反思计数，也不会伪造记录。`reflectEveryTurns: 0` 关闭这条周期提醒与自动审查路线。
 - **主动关心**：模型只准备有依据、可过期的队列项；真正发送要求宿主显式注册投递器。静默时段、间隔、每日上限和每 Bot 队列上限在服务内检查。
 
 `growth.enabled` 未显式设为 `false` 时开启。`reflectEveryTurns: 0` 可以禁用周期提醒；默认 6，合法范围 2–50（0 为例外）。默认时区 `Asia/Shanghai`、静默 22:00–08:00、最短间隔 24 小时、每日最多 1 条，均可配置，但有上下限。
@@ -210,11 +211,12 @@ meetingAutopilot:
 
 ### 8.4 自动会议主持与纪要投递
 
-`meetingAutopilot.enabled: true` 后，Bot 创建会议会登记一个持久的自动主持任务。它是有限的公开圆桌：`rounds` 默认 2，每一轮按发起人优先的顺序让所有已服务参会 Bot 发言；每个回合使用该 Bot 的全新原生会话，结束即解绑，不把任何私有记忆载入其他 Bot 可见的提示或纪要。模型输出只是公开会议正文，由主持器重新以该 Bot 的权限写入；共享文字仍不能自动进入任何 Bot 的私有记忆。
+`meetingAutopilot.enabled: true` 后，Bot 创建会议会登记一个持久的自动主持任务。它是有限的公开圆桌：`rounds` 默认 2，每一轮按发起人优先的顺序让所有已服务参会 Bot 发言；每个回合使用该 Bot 的全新原生会话，结束即解绑，不把任何私有记忆载入其他 Bot 可见的提示或纪要。模型输出只是公开会议正文，由主持器重新以该 Bot 的权限写入；共享文字本身仍不能自动进入任何 Bot 的私有记忆。
 
 - `turnTimeoutMs` 默认 120000、受 5000–600000 限制；`totalTimeoutMs` 默认 1200000、受 30000–7200000 限制。超时或某位发言失败会记录可解释的失败、保留已有记录，并由发起 Bot 的公开草稿或确定性兜底形成纪要，不编造未发生的共识。
 - 纪要只发送给发起 Bot 的已保存私聊目标 `meeting-minutes-dm`（`minutesTargetId` 可改成另一个已保存目标 ID，但不会跨 Bot 回退）。发送前重查 Bot 服务状态、目标归属和能力，经 `dsh-im` 的身份与摘要校验发送；失败明确记录，不确定状态在重启后不会盲目重发。
-- 会议记录仍是独立共享证据，不会复制到任务、记忆或成长存储里；投递恢复以会议 ID 对应的自动主持状态为准，完成后重启不会重复发言或重复发送。
+- 关闭会议、形成最终纪要后，每位实际发言且当前被服务的参会者各自在一段全新的本人绑定会话中收到最终纪要，逐项写出“我发现的核心结论／一致或保留的分歧／我的待办”。这是**会后回应**阶段，不是第二次圆桌发言：它不会改写共享 transcript，也不冒用其他参会者身份。主持器只把该 Bot 自己返回的非空正文作为 `experience` 写入其本人长期记忆（来源为 `channel: meeting`、`role: participant-followup` 和会议 ID，`origin: meeting_participant_followup`），启用短期记忆时再写入一条独立摘要。未返回或写入失败会明确列为未完成，不会伪造已写入；完成后私聊纪要附上真实回应文本和记忆 ID。既有私有记忆仍不会被载入会议，因为回应提示只含公开纪要。
+- 会议记录仍是独立共享证据，不会复制到任务、成长存储或其他 Bot 的私有记忆里。投递恢复以会议 ID 对应的自动主持状态为准：已落盘的会后回应不会重复调用模型或重复写入；完成后重启不会重复发言或重复发送。早于会后回应功能的持久状态保留原恢复路径，不重新打开已结束的会议向参会者补发提示。
 
 ## 9. 生命周期、模板与所有权
 

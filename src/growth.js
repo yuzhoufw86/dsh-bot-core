@@ -116,7 +116,10 @@ function addLog(g, at, kind, action, targetId, detail = {}) {
   if (g.logs.length > MAX_LOG) g.logs.splice(0, g.logs.length - MAX_LOG);
 }
 function sourceRef(source) {
-  return { sessionId: source.sessionId ?? null, channel: source.channel ?? 'native', at: source.at ?? null };
+  const ref = { sessionId: source.sessionId ?? null, channel: source.channel ?? 'native', at: source.at ?? null };
+  if (typeof source.origin === 'string' && source.origin) ref.origin = source.origin;
+  if (Number.isSafeInteger(source.evidenceEntries) && source.evidenceEntries >= 0) ref.evidenceEntries = source.evidenceEntries;
+  return ref;
 }
 /** Parse HH:MM into minutes after midnight. */
 export function parseClock(text, field = 'time') {

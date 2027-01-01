@@ -91,6 +91,17 @@ function normalizeText(args) {
   }
 }
 
+function artifactFallbackText(args, kind) {
+  const title = String(args.title ?? '').replace(/[\u0000-\u001f\u007f]/gu, ' ').trim().slice(0, 120) || args.name;
+  const label = kind === 'image' ? '图片' : '文件';
+  return [
+    '【任务产物 · 附件未发送】',
+    `「${title}」没有随本条消息发送：当前飞书主动消息接口不支持附件。`,
+    `原件：${args.name}（${label}，${args.mediaType}）`,
+    `请在 Bot 管理后台查看该任务（${args.taskId}）的产物记录。`,
+  ].join('\n');
+}
+
 function validateArtifact(args) {
   if (!isRecord(args) || typeof args.snapshotPath !== 'string' || !isAbsolute(args.snapshotPath)
       || typeof args.runId !== 'string' || !RUN_ID.test(args.runId)
@@ -212,11 +223,15 @@ function normalizeVerifiedReceipt(result, kind, target, call) {
  * @param {boolean} [options.allowUncheckedTextFallback=false] explicitly allow
  *   text-only use of dshIm.send when sendChecked is absent. Such receipts say
  *   verified:false and have no fabricated messageId/conversationId.
+ * @param {boolean} [options.allowArtifactTextFallback=true] when the proactive
+ *   artifact API is unavailable, deliver a checked text notice that explicitly
+ *   says the attachment was NOT sent. The receipt records
+ *   `attachmentDelivered:false`; this is never reported as an artifact send.
  */
 export function createDshTaskDelivery(options = {}) {
   if (!isRecord(options)) throw new TypeError('dsh task delivery options must be an object');
   const { getService, service, resolveTargetId, artifactsRoot, verifyArtifact,
-    allowUncheckedTextFallback = false } = options;
+    allowUncheckedTextFallback = false, allowArtifactTextFallback = true } = options;
   if (getService !== undefined && typeof getService !== 'function') throw new TypeError('getService must be a function');
   if (service === undefined && getService === undefined) throw new TypeError('service or getService is required');
   if (typeof resolveTargetId !== 'function') throw new TypeError('resolveTargetId must be a function');
@@ -225,6 +240,7 @@ export function createDshTaskDelivery(options = {}) {
   }
   if (verifyArtifact !== undefined && typeof verifyArtifact !== 'function') throw new TypeError('verifyArtifact must be a function');
   if (typeof allowUncheckedTextFallback !== 'boolean') throw new TypeError('allowUncheckedTextFallback must be boolean');
+  if (typeof allowArtifactTextFallback !== 'boolean') throw new TypeError('allowArtifactTextFallback must be boolean');
   const targetDirectory = createDshImTargetDirectory({ service, getService, resolveTargetId });
 
   async function selectedService(bot) {
@@ -310,12 +326,46 @@ export function createDshTaskDelivery(options = {}) {
       if (valid === false) throw reject('artifact_rejected', 'The active task no longer owns this artifact snapshot');
     }
     const s = await selectedService(args.bot);
-    if (typeof s.sendCheckedArtifact !== 'function') {
-      throw reject('unsupported_message', 'The installed IM service cannot verify proactive artifact delivery');
-    }
     const { account, target, digest } = await checkedTarget(s, args.imBotId, args.targetId);
-    if (!account.capabilities.includes('proactive-artifact-checked')) {
-      throw reject('unsupported_message', 'This Feishu account does not support checked proactive artifacts');
+    const canSendArtifact = typeof s.sendCheckedArtifact === 'function'
+      && account.capabilities.includes('proactive-artifact-checked');
+    if (!canSendArtifact) {
+      if (!allowArtifactTextFallback) {
+        throw reject('unsupported_message', typeof s.sendCheckedArtifact !== 'function'
+          ? 'The installed IM service cannot verify proactive artifact delivery'
+          : 'This Feishu account does not support checked proactive artifacts');
+      }
+      // There is no public proactive file/image API in the installed IM
+      // service. Do not attempt an unchecked upload or claim that the file was
+      // sent. The operator-configured Bot can still send a checked text notice
+      // that transparently tells the recipient to open the artifact in BotCore.
+      if (typeof s.sendChecked !== 'function' || !account.capabilities.includes('proactive-text-checked')) {
+        throw reject('unsupported_message', 'This Feishu account has neither checked artifact nor checked text delivery');
+      }
+      const requestReceipt = target.kind === 'group' && account.capabilities.includes('proactive-receipt-checked');
+      let notice;
+      try {
+        notice = await s.sendChecked(args.imBotId, args.targetId, artifactFallbackText(args, kind), {
+          expectedFingerprint: account.fingerprint, expectedTargetDigest: digest,
+          ...(requestReceipt ? { receipt: true } : {}),
+        });
+      } catch (error) {
+        throw classifyFailure(error, TEXT_PRE_DISPATCH, 'Artifact fallback notice');
+      }
+      const textReceipt = normalizeVerifiedReceipt(notice, 'text', target, {
+        imBotId: args.imBotId, targetId: args.targetId, requestReceipt,
+      });
+      return {
+        sent: true,
+        receipt: {
+          ...textReceipt.receipt,
+          kind: 'artifact',
+          artifactName: args.name,
+          transport: 'text',
+          attachmentDelivered: false,
+          fallback: 'checked-text-notice',
+        },
+      };
     }
     let result;
     try {

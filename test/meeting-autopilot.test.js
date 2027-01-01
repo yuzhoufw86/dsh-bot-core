@@ -160,6 +160,11 @@ const readableMinutes = '核心结论\n自动纪要正文已生成：保留讨�
 
 function discussionResponder(text) {
   if (text.includes('【自动会议 · 发起人整理纪要】')) return readableMinutes;
+  if (text.includes('【自动会议 · 参会者会后回应 · ')) {
+    const botId = text.match(/你是：.*?（([a-z0-9_-]+)）/i)?.[1];
+    assert.ok(botId, 'follow-up prompt should identify the speaking Bot');
+    return `${botId} 理解：已读取最终纪要；保留自己会上的观点；待办无。`;
+  }
   const round = text.match(/第 (\d+)\/(\d+) 轮/);
   const speaker = text.match(/你是：.*?（([a-z0-9_-]+)）/i);
   assert.ok(round && speaker, 'discussion prompt should declare round and speaker');
@@ -204,20 +209,27 @@ test('a created meeting automatically runs bounded public turns, creator minutes
   assert.deepEqual(read.meeting.messages.map((message) => message.seq), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual(read.meeting.messages.map((message) => message.text),
     [1, 1, 1, 2, 2, 2].map((round, index) => `${['alice', 'bob', 'charlie'][index % 3]} 在第 ${round} 轮的公开测试发言`));
-  assert.equal((await store.read('alice')).memories.length, 1, 'autopilot must not write or remove private memories');
+  for (const [botId, count] of [['alice', 2], ['bob', 1], ['charlie', 1]]) {
+    const memories = (await store.read(botId)).memories;
+    assert.equal(memories.length, count, `${botId} keeps only its own follow-up memory`);
+    if (botId === 'alice') continue;
+    assert.equal(memories[0].text, `【会议《自动会议测试》会后回应】${botId} 理解：已读取最终纪要；保留自己会上的观点；待办无。`);
+    assert.equal(memories[0].status, 'active');
+    assert.equal(memories[0].source.meetingId, id);
+  }
 
-  assert.equal(controller.prompts.length, 7, 'six discussion turns plus one creator minutes request');
+  assert.equal(controller.prompts.length, 10, 'six discussion turns, creator minutes, then three participant follow-ups');
   assert.deepEqual(controller.prompts.map((prompt) => prompt.boundBotId),
-    ['alice', 'bob', 'charlie', 'alice', 'bob', 'charlie', 'alice']);
+    ['alice', 'bob', 'charlie', 'alice', 'bob', 'charlie', 'alice', 'alice', 'bob', 'charlie']);
   assert.deepEqual(controller.created.map((entry) => entry.boundBotId),
-    ['alice', 'bob', 'charlie', 'alice', 'bob', 'charlie', 'alice']);
-  assert.equal(new Set(controller.created.map((entry) => entry.sessionId)).size, 7, 'every turn has a fresh Session');
-  assert.equal(new Set(controller.prompts.map((prompt) => prompt.sessionId)).size, 7, 'no model context is reused between turns');
+    ['alice', 'bob', 'charlie', 'alice', 'bob', 'charlie', 'alice', 'alice', 'bob', 'charlie']);
+  assert.equal(new Set(controller.created.map((entry) => entry.sessionId)).size, 10, 'every turn has a fresh Session');
+  assert.equal(new Set(controller.prompts.map((prompt) => prompt.sessionId)).size, 10, 'no model context is reused between turns');
   assert.ok(controller.prompts.every((prompt) => prompt.mode === 'queue'));
   assert.ok(controller.prompts.every((prompt) => !prompt.text.includes('ALICE-PRIVATE-SECRET-MUST-NOT-LEAK')),
     'Bot private memories must never enter the public meeting prompts');
-  assert.equal(controller.prompts.at(-1).boundBotId, 'alice', 'only the creator drafts the minutes');
-  assert.ok(controller.prompts.at(-1).text.includes('alice 在第 1 轮的公开测试发言'));
+  assert.equal(controller.prompts[6].boundBotId, 'alice', 'only the creator drafts the minutes');
+  assert.ok(controller.prompts[6].text.includes('alice 在第 1 轮的公开测试发言'));
   assert.deepEqual(Object.keys(core.config.bindings).sort(), Object.keys(bindings).sort(),
     'temporary per-turn Session bindings must all be released');
 
@@ -236,7 +248,15 @@ test('a created meeting automatically runs bounded public turns, creator minutes
   const [send] = im.sends;
   assert.equal(send.imBotId, 'im_alice', 'delivery uses the creator Bot identity');
   assert.equal(send.targetId, TARGET_ID);
-  assert.equal(send.text, state.minutesText);
+  assert.ok(send.text.startsWith(state.minutesText), 'the checked DM begins with the complete approved minutes');
+  for (const botId of ['alice', 'bob', 'charlie']) {
+    assert.ok(controller.prompts.slice(7).some((prompt) => prompt.boundBotId === botId && prompt.text.includes(state.minutesText)),
+      `${botId} receives the final minutes in its own fresh session`);
+    assert.match(send.text, new RegExp(`${botId} 理解：已读取最终纪要`));
+  }
+  assert.deepEqual(state.followups.map((entry) => [entry.botId, entry.status, Boolean(entry.memoryId)]),
+    [['alice', 'stored', true], ['bob', 'stored', true], ['charlie', 'stored', true]]);
+  assert.equal((await core.shortTermMemory.list('alice')).filter((entry) => entry.source.channel === 'meeting').length, 1);
   assert.match(send.text, /^【会议纪要】自动会议测试/);
   assert.match(send.text, /核心结论\n自动纪要正文已生成/);
   assert.match(send.text, /发起人：Alice/);
@@ -251,6 +271,7 @@ test('a failed speaker turn degrades to a deterministic minutes draft and still 
   let failedDiscussion = false;
   let failedMinutes = false;
   const responder = (text) => {
+    if (text.includes('【自动会议 · 参会者会后回应 · ')) return discussionResponder(text);
     if (text.includes('【自动会议 · 发起人整理纪要】')) {
       failedMinutes = true;
       throw new Error('simulated minutes model outage');
@@ -261,7 +282,11 @@ test('a failed speaker turn degrades to a deterministic minutes draft and still 
     }
     return discussionResponder(text);
   };
-  const { core, controller, im, call, bindings } = await fixture(t, { bots, responder });
+  const { core, controller, im, call, bindings } = await fixture(t, {
+    bots,
+    responder,
+    autopilot: { enabled: true, rounds: 2, turnTimeoutMs: 5000, totalTimeoutMs: 30000, maxConsecutiveTurnFailures: 1 },
+  });
   const created = await call('bot_meeting_create', 'session-alice', {
     title: '故障降级测试', topic: '个别模型失败时仍收束并留下公开记录。', participants: ['alice', 'bob'],
   });
@@ -275,9 +300,9 @@ test('a failed speaker turn degrades to a deterministic minutes draft and still 
   assert.equal(read.meeting.messages.length, 1, 'the failed turn must not create an empty or fabricated public message');
   assert.equal(read.meeting.messages[0].sender, 'alice');
 
-  assert.equal(controller.prompts.length, 3, 'Alice discusses, Bob fails, Alice attempts minutes');
-  assert.equal(controller.created.length, 3);
-  assert.equal(new Set(controller.created.map((entry) => entry.sessionId)).size, 3);
+  assert.equal(controller.prompts.length, 5, 'discussion and minutes attempts, then two independent follow-up responses');
+  assert.equal(controller.created.length, 5);
+  assert.equal(new Set(controller.created.map((entry) => entry.sessionId)).size, 5);
   assert.deepEqual(Object.keys(core.config.bindings).sort(), Object.keys(bindings).sort());
 
   const state = core.meetingAutopilot.readState(id);
@@ -295,7 +320,63 @@ test('a failed speaker turn degrades to a deterministic minutes draft and still 
 
   assert.equal(im.sends.length, 1);
   assert.equal(im.sends[0].imBotId, 'im_alice');
-  assert.equal(im.sends[0].text, state.minutesText);
+  assert.ok(im.sends[0].text.startsWith(state.minutesText));
+});
+
+test('one failed speaker is skipped and the remaining discussion continues', async (t) => {
+  const bots = defaultBots().slice(0, 2);
+  let bobFailures = 0;
+  const responder = (text) => {
+    if (!text.includes('参会者会后回应') && !text.includes('发起人整理纪要') && text.includes('你是：Bob（bob）')) {
+      bobFailures += 1;
+      throw new Error('simulated transient speaker outage');
+    }
+    return discussionResponder(text);
+  };
+  const { core, controller, im, call } = await fixture(t, { bots, responder });
+  const created = await call('bot_meeting_create', 'session-alice', {
+    title: '单发言者故障继续测试', topic: 'Bob 两次发言失败，Alice 仍完成自己的两轮。', participants: ['alice', 'bob'],
+  });
+  const id = created.meeting.meetingId;
+  await core.meetingAutopilot.waitForIdle();
+  assert.equal(bobFailures, 2);
+  const read = await call('bot_meeting_read', 'session-alice', { meetingId: id });
+  assert.equal(read.meeting.messages.length, 2, 'Alice speaks in both rounds instead of stopping after Bob fails');
+  assert.deepEqual(read.meeting.messages.map((message) => message.sender), ['alice', 'alice']);
+  const state = core.meetingAutopilot.readState(id);
+  assert.equal(state.turns.length, 2);
+  assert.equal(state.status, 'completed');
+  assert.deepEqual(state.warnings.filter((entry) => entry.stage === 'discussion').map((entry) => entry.botId), ['bob', 'bob']);
+  assert.equal(controller.prompts.filter((prompt) => prompt.text.includes('轮 ·')).length, 4, 'both rounds attempted both speakers');
+  assert.equal(im.sends.length, 1);
+});
+
+test('a participant follow-up gets its own retry budget and failed responses are reported honestly', async (t) => {
+  const bots = defaultBots().slice(0, 2);
+  const responder = (text) => {
+    if (text.includes('参会者会后回应 · Bob】')) throw new Error('simulated persistent follow-up outage');
+    return discussionResponder(text);
+  };
+  const { core, controller, im, call } = await fixture(t, {
+    bots,
+    responder,
+    autopilot: { enabled: true, rounds: 1, turnTimeoutMs: 5000, totalTimeoutMs: 30000, followupAttempts: 2 },
+  });
+  const created = await call('bot_meeting_create', 'session-alice', {
+    title: '会后回应失败状态测试', topic: '纪要仍要发送，但失败必须显式呈现。', participants: ['alice', 'bob'],
+  });
+  const id = created.meeting.meetingId;
+  await core.meetingAutopilot.waitForIdle();
+  const state = core.meetingAutopilot.readState(id);
+  assert.equal(state.status, 'completed_with_warnings');
+  assert.equal(state.lastError.code, 'followup_incomplete');
+  assert.deepEqual(state.followups.map((entry) => [entry.botId, entry.status, entry.attempts]), [['alice', 'stored', 1], ['bob', 'failed', 2]]);
+  assert.equal(state.delivery.status, 'sent');
+  assert.equal(im.sends.length, 1);
+  assert.match(im.sends[0].text, /未完成会后回应的参会者：Bob/);
+  assert.equal(controller.prompts.filter((prompt) => prompt.text.includes('参会者会后回应 · Bob】')).length, 2);
+  assert.equal(state.warnings.filter((entry) => entry.stage === 'followup').length, 1);
+  assert.equal((await core.shortTermMemory.list('alice')).some((entry) => entry.text.includes('会后回应')), true);
 });
 
 test('autopilot is disabled by default and leaves manual meetings untouched', async (t) => {
@@ -317,7 +398,7 @@ test('autopilot is disabled by default and leaves manual meetings untouched', as
   assert.equal(read.meeting.messages.length, 0);
 });
 
-async function writeRecoveryState(core, meetingId, status) {
+async function writeRecoveryState(core, meetingId, status, overrides = {}) {
   const now = new Date().toISOString();
   const path = core.meetingAutopilot.pathFor(meetingId);
   await mkdir(core.meetingAutopilot.root, { recursive: true });
@@ -342,6 +423,7 @@ async function writeRecoveryState(core, meetingId, status) {
     closedAt: now,
     completedAt: null,
     lastError: null,
+    ...overrides,
   }, null, 2)}\n`, 'utf8');
 }
 
@@ -406,4 +488,57 @@ test('restart never blindly resends a minutes attempt interrupted in the sending
   assert.equal(state.delivery.status, 'uncertain');
   assert.equal(state.lastError.code, 'delivery_uncertain');
   assert.match(state.lastError.message, /无法确认/);
+});
+
+test('restart resumes unfinished follow-ups without asking an already-persisted participant again', async (t) => {
+  const { core, controller, im, call, root } = await fixture(t, {
+    autopilot: { enabled: false },
+    responder: discussionResponder,
+  });
+  const created = await call('bot_meeting_create', 'session-alice', {
+    title: '会后回应恢复测试', topic: '已经回答的成员不重问，未回答的成员继续并各自入账。', participants: ['alice', 'bob'],
+  });
+  const id = created.meeting.meetingId;
+  await call('bot_meeting_close', 'session-alice', { meetingId: id });
+  const now = new Date().toISOString();
+  const aliceResponse = 'Alice 上一次已经落盘的回应正文。';
+  const bobResponse = 'Bob 在恢复后完成的新回应。';
+  await writeRecoveryState(core, id, 'pending', {
+    phase: 'followup',
+    round: 1,
+    followups: [
+      { botId: 'alice', status: 'responded', response: aliceResponse, memoryId: null, attempts: 1, error: null, respondedAt: now },
+      { botId: 'bob', status: 'pending', response: null, memoryId: null, attempts: 0, error: null },
+    ],
+  });
+  const responder = (text) => {
+    assert.doesNotMatch(text, /参会者会后回应 · Alice】/, 'a persisted response must not be regenerated');
+    if (text.includes('参会者会后回应 · Bob】')) return bobResponse;
+    throw new Error('unexpected model turn during follow-up recovery');
+  };
+  const recovered = new MeetingAutopilot(core, {
+    root: join(root, 'meeting-autopilot'),
+    config: resolveMeetingAutopilotConfig({ enabled: true, rounds: 2, turnTimeoutMs: 5000, followupTimeoutMs: 15000 }),
+  });
+  const fixtureController = new FakeSessionController(responder, core);
+  core.ctx.get = (name) => name === 'sessionController' ? fixtureController : (name === 'dshIm' ? im : undefined);
+  delete core.sessionController;
+  recovered.start();
+  await recovered.waitForIdle();
+  recovered.stop();
+
+  assert.equal(fixtureController.prompts.length, 1);
+  assert.equal(fixtureController.prompts[0].boundBotId, 'bob');
+  const state = recovered.readState(id);
+  assert.equal(state.status, 'completed');
+  assert.deepEqual(state.followups.map((entry) => [entry.botId, entry.status, Boolean(entry.memoryId)]),
+    [['alice', 'stored', true], ['bob', 'stored', true]]);
+  assert.equal(state.delivery.status, 'sent');
+  assert.equal(im.sends.length, 1);
+  assert.match(im.sends[0].text, new RegExp(aliceResponse));
+  assert.match(im.sends[0].text, new RegExp(bobResponse));
+  assert.ok((await core.store.read('alice')).memories.some((memory) => memory.text.includes(aliceResponse)));
+  assert.ok((await core.store.read('bob')).memories.some((memory) => memory.text.includes(bobResponse)));
+  assert.ok((await core.shortTermMemory.list('alice')).some((entry) => entry.text.includes(aliceResponse)));
+  assert.ok((await core.shortTermMemory.list('bob')).some((entry) => entry.text.includes(bobResponse)));
 });

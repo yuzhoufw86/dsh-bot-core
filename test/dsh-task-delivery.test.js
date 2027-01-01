@@ -259,7 +259,8 @@ test('missing artifact capability fails safely and an uncertain artifact outcome
   const fixture = fixtureArtifact();
   t.after(fixture.cleanup);
   const missing = service({ sendCheckedArtifact: null });
-  const configured = createDshTaskDelivery({ service: missing, artifactsRoot: fixture.artifactsRoot, resolveTargetId: () => TARGET_ID });
+  const configured = createDshTaskDelivery({ service: missing, artifactsRoot: fixture.artifactsRoot,
+    resolveTargetId: () => TARGET_ID, allowArtifactTextFallback: false });
   await assert.rejects(configured.sendArtifact(artifactArgs(fixture)), (error) => (
     error instanceof DeliveryRejectedError && error.code === 'unsupported_message'
   ));
@@ -275,4 +276,48 @@ test('missing artifact capability fails safely and an uncertain artifact outcome
       return !(error instanceof DeliveryRejectedError) && error.code === 'delivery_uncertain';
     });
   }
+});
+
+test('missing proactive attachment API sends a checked notice that explicitly says the file was not sent', async (t) => {
+  const fixture = fixtureArtifact();
+  t.after(fixture.cleanup);
+  const svc = service({ capabilities: ['proactive-text-checked', 'proactive-receipt-checked'], sendCheckedArtifact: null });
+  const delivery = createDshTaskDelivery({ service: svc, artifactsRoot: fixture.artifactsRoot, resolveTargetId: () => TARGET_ID });
+  const result = await delivery.sendArtifact(artifactArgs(fixture));
+  assert.equal(svc.calls.length, 1);
+  assert.equal(svc.calls[0].method, 'sendChecked');
+  assert.match(svc.calls[0].text, /附件未发送/u);
+  assert.match(svc.calls[0].text, /当前飞书主动消息接口不支持附件/u);
+  assert.match(svc.calls[0].text, /report\.pdf/u);
+  assert.match(svc.calls[0].text, /task_1/u);
+  assert.doesNotMatch(svc.calls[0].text, /file_fixture|scheduled artifact fixture/u);
+  assert.deepEqual(svc.calls[0].options, {
+    expectedFingerprint: FINGERPRINT, expectedTargetDigest: digestOf(TARGET), receipt: true,
+  });
+  assert.equal(result.sent, true);
+  assert.equal(result.receipt.kind, 'artifact');
+  assert.equal(result.receipt.verified, true);
+  assert.equal(result.receipt.transport, 'text');
+  assert.equal(result.receipt.attachmentDelivered, false);
+  assert.equal(result.receipt.fallback, 'checked-text-notice');
+  assert.equal(result.receipt.messageId, 'om_text');
+  assert.equal(result.receipt.parts, undefined);
+});
+
+test('fallback notice is not attempted when the account also lacks checked text or the notice send is uncertain', async (t) => {
+  const fixture = fixtureArtifact();
+  t.after(fixture.cleanup);
+  const noText = service({ capabilities: ['proactive-artifact-checked'], sendCheckedArtifact: null });
+  const unsupported = createDshTaskDelivery({ service: noText, artifactsRoot: fixture.artifactsRoot, resolveTargetId: () => TARGET_ID });
+  await assert.rejects(unsupported.sendArtifact(artifactArgs(fixture)), (error) => (
+    error instanceof DeliveryRejectedError && error.code === 'unsupported_message'
+  ));
+  assert.equal(noText.calls.length, 0);
+  const uncertainService = service({ sendCheckedArtifact: null, sendChecked: async () => {
+    throw Object.assign(new Error('maybe delivered'), { dispatched: true });
+  } });
+  const uncertainDelivery = createDshTaskDelivery({ service: uncertainService,
+    artifactsRoot: fixture.artifactsRoot, resolveTargetId: () => TARGET_ID });
+  await assert.rejects(uncertainDelivery.sendArtifact(artifactArgs(fixture)),
+    (error) => error.code === 'delivery_uncertain');
 });

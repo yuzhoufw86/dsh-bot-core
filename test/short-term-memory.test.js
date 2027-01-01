@@ -216,13 +216,81 @@ test('durable completed turns are captured from only their own turn, without an 
 
   const stored = JSON.parse(await readFile(core.shortTermMemory.root + '/alice.json', 'utf8'));
   assert.equal(stored.schema, 1);
-  assert.equal(stored.turnCount, 2, 'two identical completed digests were captured; only one unique entry remains');
+  assert.equal(stored.turnCount, 1, 'the duplicate session/event delivery must not advance the turn count twice');
   assert.equal(stored.pending.length, 1, 'pending follows the retained digest');
   assert.equal(ctx.warnings.some((line) => /curation/.test(line)), false, 'autoCurate=false makes no model call');
   const manuallyReviewed = await core.shortTermMemory.update('alice', entries[0].id, { text: entries[0].text, kind: 'fact' });
   assert.equal(manuallyReviewed.entry.kind, 'fact');
   assert.equal(manuallyReviewed.entry.curated, true);
   assert.equal(JSON.parse(await readFile(core.shortTermMemory.root + '/alice.json', 'utf8')).pending.length, 0, 'a manual edit removes the raw digest from automatic review');
+});
+
+test('turn-stopping safety hook captures the newest durable completed turn once without session/event delivery', async (t) => {
+  const { core, ctx } = await fixture(t, { shortTermMemory: { autoCurate: false } });
+  const session = {
+    id: 'session-alice', seq: 7,
+    async readEvents(from, to) {
+      return [
+        { type: 'turn/start', seq: 2, data: { turn: 1 } },
+        { type: 'user/message', seq: 3, data: { content: [{ type: 'text', text: 'No event subscription in this test.' }] } },
+        { type: 'assistant/message', seq: 4, data: { turn: 1, message: { content: [{ type: 'text', text: 'The durable log is enough.' }] } } },
+        { type: 'turn/end', seq: 5, data: { reason: { kind: 'completed' } } },
+      ].filter((event) => event.seq >= from && event.seq < to);
+    },
+  };
+  ctx.emit('agent/turn-stopping', { agent: { session }, stopReason: 'end_turn' });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  await core.shortTermMemory.idle();
+  ctx.emit('agent/turn-stopping', { agent: { session }, stopReason: 'end_turn' });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  await core.shortTermMemory.idle();
+  const entries = await core.shortTermMemory.list('alice');
+  assert.equal(entries.length, 1);
+  assert.match(entries[0].text, /No event subscription/);
+  assert.match(entries[0].text, /durable log is enough/);
+  assert.equal(entries[0].source.eventSeq, 5);
+  const stored = JSON.parse(await readFile(core.shortTermMemory.root + '/alice.json', 'utf8'));
+  assert.equal(stored.turnCount, 1);
+});
+
+test('turn-stopping safety hook waits for the turn it stopped instead of capturing the previous completed turn', async (t) => {
+  const { core, ctx } = await fixture(t, { shortTermMemory: { autoCurate: false } });
+  let appended = false;
+  const events = [
+    { type: 'turn/start', seq: 2, data: { turn: 1 } },
+    { type: 'user/message', seq: 3, data: { content: [{ type: 'text', text: 'Old turn.' }] } },
+    { type: 'assistant/message', seq: 4, data: { turn: 1, message: { content: [{ type: 'text', text: 'Old answer.' }] } } },
+    { type: 'turn/end', seq: 5, data: { turn: 1, reason: { kind: 'completed' } } },
+    { type: 'turn/start', seq: 6, data: { turn: 2 } },
+    { type: 'user/message', seq: 7, data: { content: [{ type: 'text', text: 'Current turn.' }] } },
+  ];
+  const session = {
+    id: 'session-alice', seq: 8,
+    async readEvents(from, to) {
+      if (appended) {
+        events.push(
+          { type: 'assistant/message', seq: 8, data: { turn: 2, message: { content: [{ type: 'text', text: 'Current answer.' }] } } },
+          { type: 'turn/end', seq: 9, data: { turn: 2, reason: { kind: 'completed' } } },
+        );
+        appended = false;
+      }
+      return events.filter((event) => event.seq >= from && event.seq < to);
+    },
+  };
+  ctx.emit('agent/turn-stopping', { turn: 2, agent: { session }, stopReason: 'end_turn' });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  await core.shortTermMemory.idle();
+  assert.equal((await core.shortTermMemory.list('alice')).length, 0, 'the previous turn is not evidence that this turn ended');
+  session.seq = 10;
+  appended = true;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await core.shortTermMemory.idle();
+  const entries = await core.shortTermMemory.list('alice');
+  assert.equal(entries.length, 1);
+  assert.match(entries[0].text, /Current turn/);
+  assert.doesNotMatch(entries[0].text, /Old turn/);
+  assert.equal(entries[0].source.turn, 2);
+  assert.equal(entries[0].source.eventSeq, 9);
 });
 
 test('auxiliary curator proactively consolidates one turn and keeps malformed replies from corrupting the pool', async (t) => {
@@ -304,4 +372,21 @@ test('auxiliary curator proactively consolidates one turn and keeps malformed re
   assert.equal(retried.applied, 1);
   assert.equal((await core.shortTermMemory.list('alice')).length, 1);
   assert.equal(ctx.tools.registered.has('bot_short_memory'), true);
+});
+
+test('Bot membership follows the runtime roster populated after service construction', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-bot-stm-dynamic-'));
+  const bots = [];
+  const service = new ShortTermMemoryService({
+    root,
+    bots,
+    config: resolveShortTermMemoryConfig({ autoCurate: false }),
+    logger: { warn() {} },
+  });
+  // BotCore.start() causes the lifecycle registry to fill this same array.
+  bots.push({ id: 'alice', displayName: 'Alice' });
+  const saved = await service.remember('alice', { kind: 'fact', text: 'Runtime roster membership is live.' }, { channel: 'test' });
+  assert.ok(saved.entry?.id);
+  assert.equal((await service.list('alice')).length, 1);
+  await assert.rejects(() => service.remember('stranger', { text: 'Must be refused.' }), (error) => error?.code === 'UNKNOWN_BOT');
 });

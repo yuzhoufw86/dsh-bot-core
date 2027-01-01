@@ -190,6 +190,7 @@ export class ShortTermMemoryService {
   #root;
   #config;
   #bots;
+  #botsSource;
   #ctx;
   #clock;
   #logger;
@@ -202,13 +203,16 @@ export class ShortTermMemoryService {
   #auxDisposer = null;
   #starts = 0;
   #aborts = new Set();
+  #timers = new Set();
 
   constructor({ root, bots, config, ctx, clock = () => Date.now(), logger, guard = () => {} }) {
     if (!root) throw new Error('ShortTermMemoryService requires root');
     this.#root = join(root, 'short-term-memory');
-    this.#bots = bots instanceof Map
-      ? bots
-      : new Map((Array.isArray(bots) ? bots : Object.values(bots || {})).map((bot) => [bot.id, bot]));
+    // BotCore's lifecycle registry populates the same mutable `config.bots`
+    // array during start(), after this service is constructed. Keep the source
+    // and resolve membership on demand instead of snapshotting an empty roster.
+    this.#botsSource = bots;
+    this.#refreshBots();
     this.#config = config;
     this.#ctx = ctx;
     this.#clock = clock;
@@ -220,12 +224,20 @@ export class ShortTermMemoryService {
   get root() { return this.#root; }
   get supported() { return typeof this.#ctx?.on === 'function'; }
 
+  #refreshBots() {
+    const source = this.#botsSource;
+    this.#bots = source instanceof Map
+      ? source
+      : new Map((Array.isArray(source) ? source : Object.values(source || {})).map((bot) => [bot.id, bot]));
+  }
+
   #assertReady() {
     if (this.#stopped) throw error('STOPPED', 'short-term memory is stopped');
     this.#guard();
   }
 
   #bot(botId) {
+    this.#refreshBots();
     if (typeof botId !== 'string' || !this.#bots.has(botId)) {
       throw error('UNKNOWN_BOT', 'short-term memory is scoped to a configured Bot');
     }
@@ -557,12 +569,70 @@ export class ShortTermMemoryService {
   }
 
   /**
+   * Redundant path for hosts whose turn hook is delivered even when observing
+   * session/event is unavailable. The two paths may both fire; the durable
+   * (sessionId, eventSeq) key makes capture idempotent. This hook can precede
+   * the turn/end append, so bounded retries wait for the terminal event rather
+   * than reading the previous turn.
+   */
+  observeTurnStopping(botId, session, options = {}) {
+    if (!this.#config.enabled || this.#stopped || !session || typeof session.readEvents !== 'function') return;
+    if (!Number.isFinite(session.seq) || typeof session.id !== 'string') return;
+    // agent/turn-stopping fires before the loop appends this turn's terminal
+    // session event. Pin the hook to that turn; otherwise an early read finds
+    // yesterday's completed turn and treats it as enough.
+    const turn = options?.turn;
+    const scan = async (attempt) => {
+      if (this.#stopped) return false;
+      const captured = await this.captureLatestCompletedTurn(botId, session, turn);
+      if (captured || attempt >= 4) return;
+      const delay = [100, 200, 400, 800][attempt] ?? 800;
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => { this.#timers.delete(timer); resolve(); }, delay);
+        timer.unref?.();
+        this.#timers.add(timer);
+      });
+      await scan(attempt + 1);
+    };
+    const delay = setTimeout(() => { this.#timers.delete(delay); void scan(0).catch((err) => {
+      this.#warn('turn-stop capture failed', { botId, sessionId: session.id, error: safeErrorMessage(err) });
+    }); }, 75);
+    delay.unref?.();
+    this.#timers.add(delay);
+  }
+
+  /**
+   * Read only durable events up to the session's current exclusive sequence
+   * and capture its newest completed turn. This never invents a completion:
+   * a session without a durable completed turn/end yields null.
+   */
+  async captureLatestCompletedTurn(botId, session, targetTurn) {
+    this.#bot(botId);
+    if (!this.#config.enabled || !session || typeof session.readEvents !== 'function') return null;
+    if (!Number.isFinite(session.seq) || typeof session.id !== 'string') return null;
+    const endSeq = Math.trunc(session.seq);
+    if (endSeq <= 0) return null;
+    const events = await session.readEvents(Math.max(0, endSeq - this.#config.maxScanEvents), endSeq);
+    if (!Array.isArray(events)) return null;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const candidate = events[index];
+      if (candidate?.type === 'turn/end' && candidate.data?.reason?.kind === 'completed'
+          && Number.isFinite(candidate.seq) && candidate.seq < endSeq
+          && (targetTurn === undefined || candidate.data?.turn === targetTurn)) {
+        return await this.captureCompletedTurn(botId, session, candidate);
+      }
+    }
+    return null;
+  }
+
+  /**
    * Register the durable session observer. Returns a disposer. Only one active
    * observer is created per service; it never registers a second agent hook.
    */
   start() {
     if (!this.supported) return () => {};
     if (this.#starts++ > 0) return () => {};
+    this.#refreshBots();
     const off = this.#ctx.on('session/event', (session, event) => {
       if (!this.#config.enabled) return;
       try {
@@ -574,7 +644,7 @@ export class ShortTermMemoryService {
       } catch (err) {
         this.#warn('session observer failed', { error: safeErrorMessage(err) });
       }
-    });
+    }, { global: true });
     return () => {
       try { off?.(); } catch {}
     };
@@ -591,7 +661,7 @@ export class ShortTermMemoryService {
       } catch (err) {
         this.#warn('session observer failed', { error: safeErrorMessage(err) });
       }
-    });
+    }, { global: true });
     return () => { try { off?.(); } catch {} };
   }
 
@@ -634,6 +704,13 @@ export class ShortTermMemoryService {
 
     const now = +this.#clock();
     const result = await this.#mutate(botId, (doc) => {
+      // session/event and the turn-stopping safety hook can race. A durable
+      // event position belongs to exactly one completed turn, so only one may
+      // increment the digest, pending queue, or curation cadence.
+      if (doc.entries.some((entry) => entry.source?.sessionId === session.id
+          && entry.source?.eventSeq === endSeq)) {
+        return { changed: false, duplicate: true };
+      }
       doc.turnCount += 1;
       const entry = this.#newEntry(doc, { text: clean, kind: 'context' }, now, 'auto', session.id, {
         curated: false,
@@ -676,8 +753,15 @@ export class ShortTermMemoryService {
       await Promise.allSettled([...this.#curation.values()]);
     }
   }
-  async idle() {
+  /**
+   * Wait only for durable turn capture, not for optional LLM curation. Growth
+   * review reads the raw digests before a background curator can forget them.
+   */
+  async idleCaptures() {
     while (this.#captureTasks.size > 0) await Promise.allSettled([...this.#captureTasks]);
+  }
+  async idle() {
+    await this.idleCaptures();
     await Promise.allSettled([...this.#locks.values()]);
     await this.idleCuration();
   }
@@ -889,6 +973,8 @@ export class ShortTermMemoryService {
   stop() {
     this.#stopped = true;
     this.#dirtyCuration.clear();
+    for (const timer of this.#timers) clearTimeout(timer);
+    this.#timers.clear();
     for (const controller of this.#aborts) {
       try { controller.abort(); } catch {}
     }

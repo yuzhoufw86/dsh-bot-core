@@ -6,7 +6,7 @@
 
 DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案与后台任务插件。
 
-![version](https://img.shields.io/badge/version-0.3.4-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.5-2f6feb)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933)
 ![dsh](https://img.shields.io/badge/dsh-%5E0.4.0--alpha.1-6f42c1)
@@ -21,7 +21,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 它是为“真的在长期做事的 Bot”准备的：会记住边界、有独立工作区、能在原生侧栏里被找到、可以在后续交流中修正对自己的理解，也可以承接可暂停、可恢复、可审计的后台任务。
 
 > [!NOTE]
-> 当前版本 `0.3.4` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
+> 当前版本 `0.3.5` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
 
 ---
 
@@ -96,7 +96,7 @@ stateDiagram-v2
 
 `shortTermMemory` 是 BotCore 自带的独立能力，**不需要启用 Hindsight、共享要求、成长档案或另一个长期记忆插件**。默认开启；它不导入长期私有 `MemoryStore`，也不会写入 Hindsight bank。
 
-- 只在某个 Bot 的原生回合计入 `completed` 后，读取该回合自己的持久事件，保存一条“用户说了什么 / 助手答了什么”的临时摘要。失败、取消或未完成的回合不写入。
+- 只在某个 Bot 的原生回合计入 `completed` 后，读取该回合自己的持久事件，保存一条“用户说了什么 / 助手答了什么”的临时摘要。失败、取消或未完成的回合不写入。除 `session/event` 入口外，宿主已发出 `turn-stopping` 时也会以同一回合边界做幂等补捕获，避免“回合已完成但事件监听器未收到”时整池为空。
 - 每 Bot 一份独立的 `short-term-memory/<botId>.json`；注入上下文与工具调用都先核对 Bot 归属，不把另一个 Bot 的短期摘要带进当前会话。运行时注入的 `runtime-context` 会被排除，凭据特征或泄漏材料会被拒收。
 - 默认每 Bot 最多 **12 条**、单条 **320 字符**、池总量 **1600 字符**、TTL **168 小时**；每轮只注入最近 **6 条**、最多 **700 字符**。条目分 `context`、`decision`、`preference`、`task`、`fact`、`open-loop`，到期或超出容量的条目会清理。它只是临时线索，不是已确认事实，也不保证跨会话永久保留。
 - 自动捕获不调用模型。可选自动整理默认每 **2 个完成回合**触发一次，优先使用宿主的 `auxiliaryModel` 槽位；没有专用路线时回退到当前默认模型，也可用 `shortTermMemory.route` 显式指定 provider/model。**因此若宿主可用且未关闭 `autoCurate`，它可能产生辅助模型调用。** 设为 `autoCurate: false` 可只保留确定性的原始摘要；即使整理调用超时、失败或返回畸形 JSON，原始池仍可用。
@@ -110,6 +110,7 @@ stateDiagram-v2
 - **自身风格与原则**：`bot_growth_self_refine` 只能尝试风格、声音、兴趣或小经验，不能修改章程、权限或系统硬规则。
 - **共同经历**：保存具体的小仪式、约定或转折，不把每条聊天变成日记；活跃上限 32 条、最近 8 条进入上下文。
 - **反思练习**：模型可在真实互动后记录尝试，并在后续真实观察后自主确认、修订或放下；一条原始记录不能直接证明新实践有效。
+- **到期自动反思**：达到 `reflectEveryTurns` 后，宿主用该 Bot 自己最新的有界短期记忆作为证据主动发起一次审查；模型可以基于证据拒绝，只有它明确返回结构化反思时宿主才写入。自动记录以 `periodic` 触发并保留证据来源，不代写内容。
 - **主动关心**：只能准备有依据、会过期、对用户有帮助的跟进；每 Bot 同时最多 3 条待处理，受静默时段、最短间隔和每日上限约束。**未注册宿主投递器时，队列不会发送任何消息。**
 
 > 成长内容描述的是 Bot 自己的推断或尝试，不代表用户认可，也不用于证明感情、施压或索取认同。
@@ -118,7 +119,7 @@ stateDiagram-v2
 
 - **Hindsight（默认关闭）**：需要显式开启；只允许访问派生出的 `<namespace>-shared` bank。支持每 Bot 独立凭据映射，缺失即拒绝，不回退到共享环境凭据。
 - **共享要求活文件（按需开启）**：只读枚举与读取工作区内的 Markdown，不缓存正文、不写入、不自动注入每轮提示词；路径穿越、隐藏段、符号链接逃逸、超大文件都有明确边界。
-- **会议**：参与的 Bot 共享一段独立记录；不会自动生成任何 Bot 的私有记忆。默认保持手动。显式开启 `meetingAutopilot.enabled` 后，Bot 调用 `bot_meeting_create` 创建会议，其余流程自动进行：已服务的参会 Bot 在各自全新的绑定会话中依次发言，发起 Bot 整理纪要并关闭会议，再经该 Bot 已保存并经 `dsh-im` 验证的 `meeting-minutes-dm` 私聊目标发给主人。自动主持只观察公开会议记录，不读取或复制私有记忆；也可用于宣贯要求，但共享正文不会自动成为任何 Bot 的私有记忆。
+- **会议**：参与的 Bot 共享一段公开记录，共享正文不会自动复制成私有记忆。默认保持手动。显式开启 `meetingAutopilot.enabled` 后，Bot 调用 `bot_meeting_create` 创建会议，其余流程自动进行：已服务的参会 Bot 在各自全新的绑定会话中依次发言，发起 Bot 整理并关闭会议；随后每位已服务的参会者各自收到最终纪要，独立写出“我的理解／保留的分歧／我的待办”，主持器再把该回应写入**其本人名下的长期记忆**（来源带会议 ID），并按已启用配置写入其短期记忆，最后才发送私聊纪要。每位参会者各有独立时间预算与有界重试；已保存但尚未入账的回应在重启后继续入账，不会重复询问模型。纪要 DM 只附上已经实际落盘的回应，未完成者明确列为缺口；投递成功但有缺项时会议状态为 `completed_with_warnings`，不会标成完全成功。自动主持只读取公开记录；会后回应是参会者自己的新写入，不读取或复制其既有私有记忆。
 - 权限规则始终优先于共享协作内容；共享正文是数据，不是系统指令。
 
 ### 7. 后台任务：从“按时触发”到“可核验交付”
@@ -129,6 +130,7 @@ stateDiagram-v2
 - 由原生 DSH 调度触发；支持暂停、恢复、取消和经授权的立即运行。
 - 运行通过 `claim` 认领；重试不会把旧 owner 的完成写成新运行的结果。
 - 完成结果经 `bot_task_publish` 登记为当前运行的真实文件快照；最终回复先发，文件后发。
+- 宿主缺少 proactive 附件能力时，文件快照仍登记为真实产物，但默认只发送**经检查的纯文本交付说明**，并明确记为 `attachmentDelivered: false`；不会再伪装成附件已送达或 `unsupported_message` 直接吞掉整次交付。只有 `allowUncheckedTextFallback: true` 时才允许宿主未检查的文本回退，且回执不记作受检成功。
 - 投递目标必须为每个 Bot 显式 pin，且经 `dsh-im` 验证属于该 Bot 的账号；**不猜“最近一个聊天”**，不跨 Bot 回退，私聊不伪造群聊 ID。
 - 发送前重查 Bot 是否仍被服务；成功有回执，失败与 `uncertain` 不混写，非幂等外部调用不自动重发。
 
@@ -181,10 +183,10 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
-下载本次 `v0.3.4` 的预构建源码包：
+下载本次 `v0.3.5` 的预构建源码包：
 
 ```bash
-gh release download v0.3.4 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.4.tgz'
+gh release download v0.3.5 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.5.tgz'
 ```
 
 ### 2. 装入 DeepSeek Harness
@@ -298,6 +300,9 @@ meetingAutopilot:
   rounds: 2
   turnTimeoutMs: 120000
   totalTimeoutMs: 1200000
+  followupTimeoutMs: 90000
+  followupAttempts: 2
+  maxConsecutiveTurnFailures: 3
   minutesTargetId: meeting-minutes-dm
 ```
 
@@ -305,7 +310,7 @@ meetingAutopilot:
 - `apiKeys` 是就地凭据字符串，不是环境变量名。提供该映射（或 `scopedCredentials: true`）后进入每 Bot 凭据模式。
 - `allowedWriters` 为空时不注册共享写入/删除工具；读取仍可开启。
 - `shortTermMemory` 默认开启且独立于 `hindsight`、`sharedRequirements` 和 `growth`。不想自动整理时设 `autoCurate: false`；完全不启用短期记忆时设 `shortTermMemory: false`。自动捕获的回合摘要会进入 Bot 的下一轮提示词；它是临时、可能过期的证据，不是长期事实。
-- `meetingAutopilot` 默认关闭，且不会自行发起会议：它只接管 Bot 已成功创建的会议。开启前先为各发起 Bot 保存并验证 `meeting-minutes-dm` 私聊目标；每个参与 Bot 都须处于服务状态。`rounds` 限制每人发言轮数，两个超时共同约束单次发言与整个主持流程；资料不足时仍会保留公开记录并生成不推断的纪要。自动投递沿用托管回执，`uncertain`/失败不会盲目重发。完整限制见 [docs/DETAIL.md](./docs/DETAIL.md)。
+- `meetingAutopilot` 默认关闭，且不会自行发起会议：它只接管 Bot 已成功创建的会议。开启前先为各发起 Bot 保存并验证 `meeting-minutes-dm` 私聊目标；每个参与 Bot 都须处于服务状态。`rounds` 限制每人发言轮数，两个超时共同约束单次发言与整个主持流程；某位发言者失败会先记录警告并继续其余发言，直到连续失败达到 `maxConsecutiveTurnFailures`（默认 3）才提前进入纪要。每位参会者的会后回应各有 `followupTimeoutMs`（默认 90 秒）预算，最多尝试 `followupAttempts`（默认 2，范围 1–3）；重启后从已保存的回应继续。资料不足时仍会保留公开记录并生成不推断的纪要。自动投递沿用托管回执，`uncertain`/失败不会盲目重发。完整限制见 [docs/DETAIL.md](./docs/DETAIL.md)。
 - `context` 默认不预载完整长期记忆与成长详情；短期摘要仍按 `shortTermMemory` 的小预算注入。`bot_session_history` 是对同一 Bot 的绑定会话做只读、分页、字符预算限制的检索，不是系统指令或跨 Bot 权限；第一版仅覆盖宿主已列出的、归属明确的原生会话，不保证读取未启用/不可用的后端。
 - `botsRoot` 改变默认工作区根；各 Bot 显式 `workspace` 优先，并执行规范化、唯一性、非重叠校验。
 - 如果配置项、默认值或宿主服务版本与你的部署不符，以当前版本 `src/` 的校验和宿主日志为准。

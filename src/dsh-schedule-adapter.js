@@ -381,13 +381,24 @@ export class DshScheduleAdapter extends EventEmitter {
     let candidate;
     try {
       candidate = typeof ctx.get === 'function' ? ctx.get('sessionController') : undefined;
-      if (!candidate) candidate = ctx.sessionController;
     } catch (error) {
       throw new DshScheduleAdapterError(
         `The DSH session controller could not be resolved from ctx: ${describe(error)}`,
         DSH_SCHEDULE_ERROR_CODES.CONTROLLER_UNAVAILABLE,
         { cause: error },
       );
+    }
+    if (!candidate) {
+      // Optional host services must be read through ctx.get(); a direct
+      // property read throws Cordis' inject-error and used to hide a simply
+      // unavailable service behind an unrelated diagnostic.
+      try { candidate = ctx.sessionController; } catch (error) {
+        throw new DshScheduleAdapterError(
+          'The DSH session controller is not installed or not ready on this ctx',
+          DSH_SCHEDULE_ERROR_CODES.CONTROLLER_UNAVAILABLE,
+          { cause: error },
+        );
+      }
     }
     const controller = this.#serviceMethods(candidate, 'controller');
     if (!controller) {
