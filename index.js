@@ -50,7 +50,10 @@ export function apply(ctx, rawConfig = {}) {
     }
   }
   logger?.info?.(`[dsh-bot-core] mounted with ${config.bots.length} configured Bot(s); no production IM/session binding is implied.`);
-  return core;
+  // Cordis treats a plugin's return value as an effect result. It must be a
+  // disposer/null/undefined, never an arbitrary runtime object: DSH 0.4.1
+  // alpha.2 rejects unknown objects with "Invalid effect" and unloads us.
+  return undefined;
 }
 
 export { resolveConfig } from './src/service.js';

@@ -4,6 +4,17 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.6] - 2027-01-02
+
+### Fixed
+
+- Restored plugin loading on DSH 0.4.1-alpha.2. Cordis now validates a plugin
+  apply result as an effect (undefined/null or a valid disposer); returning the
+  BotCore runtime object made the host report `Invalid effect` and unload the
+  plugin after startup. The entrypoint now returns `undefined`, while cleanup
+  remains owned by its registered disposer. Regression tests assert the entry
+  contract and keep the mounted service behavior covered separately.
+
 ## [0.3.5] - 2027-01-01
 
 ### Fixed

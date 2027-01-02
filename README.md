@@ -6,7 +6,7 @@
 
 DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案与后台任务插件。
 
-![version](https://img.shields.io/badge/version-0.3.5-2f6feb)
+![version](https://img.shields.io/badge/version-0.3.6-2f6feb)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933)
 ![dsh](https://img.shields.io/badge/dsh-%5E0.4.0--alpha.1-6f42c1)
@@ -21,7 +21,7 @@ DeepSeek Harness 的 Bot 身份、私有记忆、原生工作区、成长档案�
 它是为“真的在长期做事的 Bot”准备的：会记住边界、有独立工作区、能在原生侧栏里被找到、可以在后续交流中修正对自己的理解，也可以承接可暂停、可恢复、可审计的后台任务。
 
 > [!NOTE]
-> 当前版本 `0.3.5` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
+> 当前版本 `0.3.6` 为公开实验版。核心存储、工作区与生命周期路径有自动化测试覆盖；IM 交付和成长闭环属于实验能力，应按宿主与渠道版本验证。最低要求：**Node.js ≥ 22**、**DSH `^0.4.0-alpha.1`**。
 
 ---
 
@@ -183,10 +183,10 @@ npm test
 
 当前未发布到 npm registry；请使用 GitHub 源码或 Release 资产。运行时没有需要 `npm install` 的第三方依赖。
 
-下载本次 `v0.3.5` 的预构建源码包：
+下载本次 `v0.3.6` 的预构建源码包：
 
 ```bash
-gh release download v0.3.5 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.5.tgz'
+gh release download v0.3.6 --repo yuzhoufw86/dsh-bot-core --pattern 'dsh-bot-core-0.3.6.tgz'
 ```
 
 ### 2. 装入 DeepSeek Harness

@@ -216,14 +216,16 @@ test('ordinary turns use minimal context and do not preload private memories or 
 test('entrypoint mounts meeting tools and exports the separate meeting store', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-bot-core-apply-'));
   const ctx = new FakeCtx();
-  const core = apply(ctx, {
+  const mounted = apply(ctx, {
     storeRoot: root,
     bots: [{ id: 'alice' }, { id: 'bob' }],
     bindings: { 'session-alice': 'alice', 'session-bob': 'bob' },
   });
-  t.after(() => { core.dispose(); ctx.dispose(); });
+  assert.equal(mounted, undefined, 'Cordis plugin apply must not leak an arbitrary object as an effect result');
+  t.after(() => { ctx.dispose(); });
   assert.equal(ctx.tools.registered.has('bot_meeting_post'), true);
-  assert.equal(core.meetingStore.root, join(root, 'meetings'));
+  assert.equal(ctx.tools.registered.has('bot_meeting_create'), true);
+  assert.equal(resolveConfig({ storeRoot: root }).meetingRoot, null);
   assert.equal(ctx.tools.registered.has('bot_shared_memory_recall'), false, 'Hindsight remains off until enabled');
   assert.equal(resolveConfig({ meetingRoot: '  custom  ' }).meetingRoot, 'custom');
 });

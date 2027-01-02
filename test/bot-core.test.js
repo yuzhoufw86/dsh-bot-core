@@ -325,11 +325,19 @@ test('query tokenizer and ranking are local, source-preserving, and active-only'
 test('entrypoint mounts without a live profile and detects corrupted state', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-bot-core-entry-'));
   const ctx = new FakeCtx();
-  const core = apply(ctx, { storeRoot: root, bots: [{ id: 'alice' }], bindings: { 'session-alice': 'alice' } });
-  t.after(() => { core.dispose(); ctx.dispose(); });
+  const mounted = apply(ctx, { storeRoot: root, bots: [{ id: 'alice' }], bindings: { 'session-alice': 'alice' } });
+  assert.equal(mounted, undefined, 'Cordis plugin apply must return undefined, not an arbitrary runtime object');
+  t.after(() => { ctx.dispose(); });
   assert.equal(ctx.tools.registered.size, 26);
   assert.equal(typeof ctx.promptContext.text, 'function');
-  const store = new MemoryStore({ root });
+  // Exercise the mounted service behavior on its own data root; the plugin
+  // mounted above owns `root` and must not be double-leased in this process.
+  const directRoot = await mkdtemp(join(tmpdir(), 'dsh-bot-core-entry-direct-'));
+  const store = new MemoryStore({ root: directRoot });
+  const directCtx = new FakeCtx();
+  const directConfig = resolveConfig({ storeRoot: directRoot, bots: [{ id: 'alice' }], bindings: { 'session-alice': 'alice' } });
+  const core = new BotCore({ ctx: directCtx, config: directConfig, store, logger: directCtx.logger }).start();
+  t.after(() => { core.dispose(); directCtx.dispose(); });
   await writeFile(store.pathFor('alice'), '{broken json');
   await assert.rejects(() => store.read('alice'), SyntaxError);
   assert.match(core.renderBotContext('session-alice'), /Evolving profile unavailable/);
