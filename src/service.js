@@ -329,8 +329,14 @@ export class BotCore {
     });
     this.growth.start();
     try {
-      const queued = this.growthReview?.resumeDue?.() ?? 0;
-      if (queued > 0) this.logger?.info?.(`[bot-core] queued ${queued} already-due growth review(s) for startup catch-up`);
+      const resume = this.growthReview?.resumeDue?.();
+      if (resume && typeof resume.then === 'function') {
+        void resume.then((queued) => {
+          if (queued > 0) this.logger?.info?.(`[bot-core] queued ${queued} already-due growth review(s) for startup catch-up`);
+        }).catch((error) => {
+          this.logger?.warn?.('[bot-core] growth review startup catch-up skipped:', error?.message ?? error);
+        });
+      }
     } catch (error) {
       this.logger?.warn?.('[bot-core] growth review startup catch-up skipped:', error?.message ?? error);
     }

@@ -4,6 +4,81 @@ All notable public changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases use
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.8] - 2027-01-02
+
+### Changed
+
+- Automatic user-profile learning now follows the strengths of Hermes' separate
+  `USER.md` profile:
+  - Only user-authored messages are eligible profile evidence. Assistant
+    summaries, scheduled reminders, runtime wrappers, one-off task state and
+    inferred tone/topics/tools are not.
+  - Automatic items must be explicitly stated (`basis: stated`, confidence 1)
+    and include an **exact contiguous quote** that occurs in a captured user
+    message. Paraphrased quotes, inferred automatic items and unsupported
+    fields are skipped with a bounded warning.
+  - Entries are neutral declarative facts about the user, never instructions
+    to the assistant; task procedures remain skills or working memory.
+  - The user profile now has its own content budget (`maxProfileChars`,
+    default 1375 characters), independent of item count and other growth
+    sections. Adding or expanding an entry beyond the budget is refused with
+    a consolidation hint. The growth prompt budget defaults to 3600 characters
+    so the complete bounded profile and its framing remain visible.
+
+### Fixed
+
+- The admin Growth tab now renders the user profile in Hermes-like category
+  groups (preferences, goals, needs, communication, boundaries, context) with
+  stated/inferred labels, evidence excerpts, update dates and a
+  `used/limit` profile budget counter. Unsupported/inferred items that came
+  from earlier versions remain visibly marked as hypotheses until revised or
+  forgotten; new automatic items cannot be inferred.
+- Existing 0.3.7 automatic profile items whose provenance was the older
+  ungrounded review are transparently demoted to `inferred` hypotheses
+  (confidence at most 0.6, origin `legacy-unverified-auto-profile`) when read,
+  and persisted on the next mutation. Their content and evidence are not
+  deleted; an explicit revision can restore stated status. New grounded
+  automatic items use the distinct origin `model-authored-grounded-profile`.
+
+## [0.3.7] - 2027-01-02
+
+### Fixed
+
+- Bot admin tabs now show one unmistakable active state: a tinted surface,
+  brand-colour border and inset underline, bold primary label, and no browser
+  focus outline competing with the selection. Inactive and disabled tabs stay
+  visually distinct. Regression coverage asserts exactly one selected tab and
+  the contrasting active/inactive styles.
+- Growth-page vocabulary is now Bot-neutral (no hard-coded Xiaoqiu in the
+  hint, response, tentative-note or practice labels), and empty sections say
+  no verifiable record exists yet instead of looking like a loading failure.
+- Data-root ownership now decides whether an owner is live from the **highest**
+  generation only. An obsolete lower-generation record left without a release
+  marker can no longer become "active" again after a newer generation has
+  released, even when its old PID was recycled by an unrelated OS process.
+  This restores activation after a real crash-history edge case while keeping
+  live-owner exclusion and fail-closed torn-record handling intact.
+
+### Added
+
+- The due growth review also extracts at most three evidence-backed durable
+  user-profile observations from that Bot's own recent short-term evidence.
+  Every item requires a supporting excerpt, valid category and stated/inferred
+  basis; credentials and unsupported items are refused. A Bot with completed
+  turns but an empty profile gets one startup bootstrap review that only fills
+  the profile and does not record an early reflection or reset reflection
+  cadence. Existing profile items are supplied to avoid duplicates. Startup
+  scheduling reads the durable growth record without relying on the host's
+  not-yet-reported admission roster, then waits for that Bot to become admitted
+  before writing telemetry or profile entries. This makes the catch-up work on
+  a real restart rather than only in a live test fixture.
+- Automatic review attempts now persist bounded, non-content telemetry
+  (`autoReview`: started/running/completed/declined/invalid-json/timeout/error/
+  no-evidence status, review counters and accepted profile counts). The admin
+  Growth tab shows the last status and counts so an operator can distinguish a
+  running review, a refusal, an error and genuinely absent data without
+  exposing model prompts, evidence prose or credentials.
+
 ## [0.3.6] - 2027-01-02
 
 ### Fixed

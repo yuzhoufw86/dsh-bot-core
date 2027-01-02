@@ -62,9 +62,13 @@ function readRecords(directory) {
 export function ownershipStatus(root) {
   const directory = join(resolve(root), DIR_NAME);
   const records = readRecords(directory);
-  const released = new Set(records.filter((entry) => entry.released).map((entry) => entry.generation));
   const highest = records.reduce((max, entry) => Math.max(max, entry.generation), 0);
-  const active = [...records].reverse().find((entry) => !released.has(entry.generation)) ?? null;
+  // Generations are monotonic. Once a newer generation exists, even if that
+  // newer owner has released, an older unreleased record is historical and
+  // must not become "active" again (its recycled PID can otherwise block
+  // forever after a crash on an older process).
+  const latest = records.find((entry) => entry.generation === highest);
+  const active = latest && !latest.released ? latest : null;
   return {
     active: active ? { generation: active.generation, ownerId: active.record?.ownerId ?? null, pid: active.record?.pid ?? null, hostname: active.record?.hostname ?? null } : null,
     highest,
@@ -124,9 +128,9 @@ export function acquireOwnership(root, { clock = () => new Date(), host = hostna
   mkdirSync(directory, { recursive: true });
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const records = readRecords(directory);
-    const released = new Set(records.filter((entry) => entry.released).map((entry) => entry.generation));
     const highest = records.reduce((max, entry) => Math.max(max, entry.generation), 0);
-    const active = [...records].reverse().find((entry) => !released.has(entry.generation));
+    const latest = records.find((entry) => entry.generation === highest);
+    const active = latest && !latest.released ? latest : null;
     if (active) {
       const owner = active.record;
       const stale = owner && owner.hostname === host && owner.pid !== pid && !processAlive(owner.pid);

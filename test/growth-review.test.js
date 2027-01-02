@@ -30,13 +30,24 @@ async function fixture(t, complete, { autoCurate = false } = {}) {
   return { core, review, ctx };
 }
 
-const validDecision = JSON.stringify({ reflect: true, situation: 'A user asked for a review while a deadline was close.', response: 'The Bot proposed a short checklist and asked what mattered most.', outcome: 'The user used the checklist to choose the next step.', lesson: 'Ask which constraint matters most before offering a long plan.' });
+const validDecision = JSON.stringify({
+  reflect: true,
+  situation: 'A user asked for a review while a deadline was close.',
+  response: 'The Bot proposed a short checklist and asked what mattered most.',
+  outcome: 'The user used the checklist to choose the next step.',
+  lesson: 'Ask which constraint matters most before offering a long plan.',
+  profile: [{
+    text: 'User has asked for a review and prefers a checklist before a long plan.',
+    category: 'communication', basis: 'stated', confidence: 1,
+    evidence: 'A user asked for a review. I offered a checklist.',
+  }],
+});
 
 test('a due turn threshold performs a real model-authored reflection once, with its own evidence', async (t) => {
   let calls = 0;
   let captured;
   const { core, review } = await fixture(t, async (request) => { calls += 1; captured = request; return validDecision; });
-  await core.shortTermMemory.remember('alice', { text: 'A user asked for a review. I offered a checklist. The user chose the next step.' }, { channel: 'auto' });
+  await core.shortTermMemory.remember('alice', { text: 'User: A user asked for a review. I offered a checklist.\nAssistant: I asked what mattered most.' }, { channel: 'auto' });
   assert.equal((await core.growth.noteTurn('alice')).due, false);
   assert.equal((await core.growth.noteTurn('alice')).due, false);
   assert.equal(review.kick('alice'), true);
@@ -56,6 +67,12 @@ test('a due turn threshold performs a real model-authored reflection once, with 
   assert.equal(g.reflections[0].lesson, 'Ask which constraint matters most before offering a long plan.');
   assert.equal(g.reflections[0].source.channel, 'growth-auto-review');
   assert.equal(g.review.turnsSinceReflection, 0);
+  assert.equal(g.profile.length, 1, 'the same evidence-backed review also records the supported profile item');
+  assert.equal(g.autoReview.totalReviews, 1);
+  assert.equal(g.autoReview.totalProfileReviews, 1);
+  assert.equal(g.autoReview.totalProfileItems, 1);
+  assert.equal(g.autoReview.lastStatus, 'completed');
+  assert.equal(typeof g.autoReview.lastReviewAt, 'string');
 });
 
 test('a declining or malformed model decision is not fabricated into a reflection', async (t) => {
@@ -68,6 +85,8 @@ test('a declining or malformed model decision is not fabricated into a reflectio
     const g = await core.growth.read('alice');
     assert.equal(g.reflections.length, 0, `reply ${reply} must not create an invented lesson`);
     assert.equal(g.review.turnsSinceReflection, 3, 'the review stays due for a later supported attempt');
+    assert.equal(g.autoReview.lastStatus, reply === 'not json' ? 'invalid-json' : 'declined');
+    assert.equal(g.autoReview.totalReviews, 1, 'the attempt outcome is observable without storing malformed content');
   }
 });
 
@@ -81,17 +100,110 @@ test('startup catch-up queues an already-due Bot exactly once and records its ev
     complete: async (request) => { calls += 1; captured = request; return validDecision; },
   });
   t.after(() => review.stop());
-  await core.shortTermMemory.remember('alice', { text: 'A user asked for a review. The Bot offered a checklist.' }, { channel: 'auto' });
+  await core.shortTermMemory.remember('alice', { text: 'User: A user asked for a review. I offered a checklist.\nAssistant: I asked what mattered most.' }, { channel: 'auto' });
   for (let i = 0; i < 3; i += 1) await core.growth.noteTurn('alice');
-  assert.equal(review.resumeDue(), 1, 'an overdue Bot is caught up after startup');
+  assert.equal(await review.resumeDue(), 1, 'an overdue Bot is caught up after startup');
   await review.waitForIdle();
   assert.equal(calls, 1);
-  assert.match(captured.evidence, /Bot offered a checklist/);
+  assert.match(captured.evidence, /I offered a checklist/);
   const reflected = await core.growth.read('alice');
   assert.equal(reflected.reflections.length, 1);
   assert.equal(reflected.review.turnsSinceReflection, 0);
   assert.equal((await core.store.read('alice')).growth.reflections[0].source.evidenceEntries, 1);
-  assert.equal(review.resumeDue(), 0, 'a completed review is no longer due on the next startup cue');
+  assert.equal(await review.resumeDue(), 0, 'a completed review is no longer due on the next startup cue');
+});
+
+test('profile bootstrap extracts only evidenced observations without consuming the reflection counter', async (t) => {
+  let calls = 0;
+  let captured;
+  const { core } = await fixture(t);
+  core.growthReview.stop();
+  const review = new GrowthReviewAutopilot(core, {
+    debounceMs: 10,
+    complete: async (request) => {
+      calls += 1;
+      captured = request;
+      return JSON.stringify({
+        reflect: true,
+        situation: 'The user stated a stable communication preference.',
+        response: 'The Bot noted it.',
+        outcome: 'The user did not confirm a reflection here.',
+        lesson: 'Use the user preference in later explanations.',
+        profile: [
+          { text: '用户偏好先看结论，再看支撑数据。', category: 'communication', basis: 'stated', confidence: 1, evidence: '我偏好先看结论再看数据' },
+          { text: '用户明确表达过对未证实内容的边界。', category: 'boundary', basis: 'inferred', confidence: 0.55, evidence: '不要猜测我没说过的内容' },
+          { text: '没有证据的猜测。', category: 'preference', basis: 'stated', evidence: '' },
+        ],
+      });
+    },
+  });
+  t.after(() => review.stop());
+  const source = '我偏好先看结论再看数据。不要猜测我没说过的内容。';
+  await core.shortTermMemory.remember('alice', { text: `User: ${source}` }, { channel: 'auto' });
+  await core.growth.noteTurn('alice');
+  core.growth.setAdmissionCheck(() => false);
+  const originalBot = core.config.bots[0];
+  const servedStatus = core.lifecycle.status.call(core.lifecycle, 'alice');
+  let admitted = false;
+  core.config.bots[0] = { ...originalBot, enabled: false };
+  core.lifecycle.status = () => admitted ? servedStatus : { ...servedStatus, status: 'registered', admission: false };
+  const promote = setTimeout(() => { admitted = true; core.config.bots[0] = originalBot; }, 30);
+  t.after(() => clearTimeout(promote));
+  assert.equal(core.growth.readSync('alice').review.totalTurns, 0, 'the host roster may not be reported during startup');
+  assert.equal(await review.resumeDue(), 1, 'an empty profile is bootstrapped even before the reflection threshold');
+  await review.waitForIdle();
+  clearTimeout(promote);
+  delete core.lifecycle.status;
+  core.config.bots[0] = originalBot;
+  assert.equal(calls, 1);
+  assert.match(captured.evidence, /先看结论/);
+  assert.equal(captured.existingProfile, '');
+  const growth = await core.growth.read('alice');
+  assert.equal(growth.profile.length, 1, 'automatic profiles accept explicit user-stated facts with an exact quote only');
+  assert.deepEqual(growth.profile.map((item) => [item.category, item.basis, item.confidence]), [
+    ['communication', 'stated', 1],
+  ]);
+  assert.equal(growth.profile[0].source.origin, 'model-authored-grounded-profile');
+  assert.equal(growth.profile[0].source.evidenceEntries, 1);
+  assert.equal(growth.reflections.length, 0, 'bootstrap alone must not record an early reflection');
+  assert.equal(growth.review.turnsSinceReflection, 1, 'bootstrap alone must not reset the reflection cadence');
+  assert.equal(growth.autoReview.lastStatus, 'completed');
+  assert.equal(growth.autoReview.totalProfileReviews, 1);
+  assert.equal(growth.autoReview.totalProfileItems, 1, 'only the evidenced, explicitly stated item counts as accepted');
+  assert.equal(await review.resumeDue(), 0, 'a populated profile no longer needs bootstrapping at startup');
+});
+
+test('assistant summaries, reminders and inexact quotes cannot become automatic user-profile facts', async (t) => {
+  let calls = 0;
+  const { core } = await fixture(t);
+  core.growthReview.stop();
+  const review = new GrowthReviewAutopilot(core, {
+    debounceMs: 10,
+    complete: async (request) => {
+      calls += 1;
+      assert.match(request.userEvidence, /普通问候/);
+      assert.doesNotMatch(request.userEvidence, /detailed reports|SCHEDULE REMINDER/);
+      return JSON.stringify({
+        reflect: false,
+        profile: [
+          { text: 'User prefers detailed reports.', category: 'preference', basis: 'stated', confidence: 1, evidence: 'The user prefers detailed reports.' },
+          { text: 'User prefers an invented paraphrase.', category: 'preference', basis: 'stated', confidence: 1, evidence: '普通问候且偏好完整报告' },
+        ],
+      });
+    },
+  });
+  t.after(() => review.stop());
+  await core.shortTermMemory.remember('alice', {
+    text: 'User: 普通问候。\nAssistant: The user prefers detailed reports.\nUser: [SCHEDULE REMINDER BATCH] scheduled reminder text',
+  }, { channel: 'auto' });
+  await core.growth.noteTurn('alice');
+  assert.equal(await review.resumeDue(), 1);
+  await review.waitForIdle();
+  assert.equal(calls, 1);
+  const growth = await core.growth.read('alice');
+  assert.equal(growth.profile.length, 0, 'assistant prose and paraphrases are not user-authored evidence');
+  assert.equal(growth.autoReview.totalProfileItems, 0);
+  assert.equal(growth.autoReview.lastStatus, 'completed');
 });
 
 test('growth review reads raw turn evidence without waiting for a curator that will forget it', async (t) => {
@@ -166,7 +278,7 @@ test('the real host route prepares the default model call before streaming its r
   for (let i = 0; i < 3; i += 1) await core.growth.noteTurn('alice');
   review.kick('alice');
   await review.waitForIdle();
-  assert.deepEqual({ provider: preparedConfig.provider, model: preparedConfig.model, maxTokens: preparedConfig.maxTokens, reasoningEffort: preparedConfig.reasoningEffort }, { ...route, maxTokens: 700 });
+  assert.deepEqual({ provider: preparedConfig.provider, model: preparedConfig.model, maxTokens: preparedConfig.maxTokens, reasoningEffort: preparedConfig.reasoningEffort }, { ...route, maxTokens: 1200 });
   assert.equal(streamedRequest.prepared, true);
   assert.equal(streamedRequest.purpose, 'bot-growth-review');
   assert.equal(streamedRequest.signal instanceof AbortSignal, true);

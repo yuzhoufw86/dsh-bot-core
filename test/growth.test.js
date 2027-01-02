@@ -228,6 +228,48 @@ test('growth tools inherit Bot binding, scheduled delivery uses the host adapter
   core.dispose();
 });
 
+test('user profile has an independent character budget like Hermes USER.md', async (t) => {
+  assert.equal(resolveGrowthConfig({}).maxProfileChars, 1375);
+  const { growth } = await makeService(t, { maxProfileChars: 400 });
+  assert.equal(growth.config.maxProfileChars, 400);
+  const first = await growth.observeProfile('alice', {
+    text: '甲'.repeat(150), category: 'preference', basis: 'stated', evidence: '用户明确表达',
+  });
+  const second = await growth.observeProfile('alice', {
+    text: '乙'.repeat(150), category: 'goal', basis: 'stated', evidence: '用户明确表达',
+  });
+  assert.ok(first.id && second.id);
+  await assert.rejects(() => growth.observeProfile('alice', {
+    text: '丙'.repeat(120), category: 'boundary', basis: 'stated', evidence: '用户明确表达',
+  }), /Active user profile is full/);
+  await assert.rejects(() => growth.reviseProfile('alice', {
+    profileId: first.id, text: '甲'.repeat(260),
+  }), /Active user profile is full/);
+  const revised = await growth.reviseProfile('alice', { profileId: first.id, text: '甲'.repeat(120) });
+  assert.equal(revised.text.length, 120);
+  assert.deepEqual((await growth.read('alice')).profile.map((item) => item.text.length), [120, 150]);
+});
+
+test('legacy automatic profile entries are demoted to unverified hypotheses until re-grounded', async (t) => {
+  const { growth } = await makeService(t, { maxProfileChars: 1375 });
+  const legacy = await growth.observeProfile('alice', {
+    text: 'A legacy summary claimed a user preference.', category: 'preference', basis: 'stated',
+    evidence: 'A curator paraphrase rather than an exact user quote.',
+  }, { channel: 'growth-auto-review', origin: 'model-authored-due-profile' });
+  assert.equal(legacy.basis, 'stated');
+  const migrated = await growth.read('alice');
+  assert.equal(migrated.profile[0].basis, 'inferred');
+  assert.equal(migrated.profile[0].confidence, 0.6);
+  assert.equal(migrated.profile[0].source.origin, 'legacy-unverified-auto-profile');
+  await growth.noteTurn('alice');
+  assert.equal((await growth.read('alice')).profile[0].source.origin, 'legacy-unverified-auto-profile');
+  const revised = await growth.reviseProfile('alice', {
+    profileId: legacy.id, basis: 'stated', confidence: 1, evidence: 'u',
+  });
+  assert.equal(revised.basis, 'stated');
+  assert.equal(revised.confidence, 1);
+});
+
 test('private shared moments and tentative lessons stay per-Bot, evidence-bound, reviewable and forgettable', async (t) => {
   const { growth, setNow } = await makeService(t, { reflectEveryTurns: 3, maxPromptChars: 6000 });
   assert.equal((await growth.read('alice')).schema, 2);

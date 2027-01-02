@@ -451,8 +451,9 @@ test('growth overview returns only active profiles and persona plus a trimmed ou
   const empty = await rpc.call('growth', { botId: 'alice' });
   assert.equal(empty.ok, true);
   assert.deepEqual(empty.value, {
-    botId: 'alice', profiles: [], persona: [], moments: [], reflections: [],
+    botId: 'alice', profiles: [], profileBudget: { used: 0, limit: 1375, maxItems: 32 }, persona: [], moments: [], reflections: [],
     review: { totalTurns: 0, turnsSinceReflection: 0, totalReflections: 0, lastTurnAt: null, lastReflectionAt: null },
+    autoReview: { totalReviews: 0, totalProfileReviews: 0, totalProfileItems: 0, lastReviewAt: null, lastStatus: null },
     autoReflection: { enabled: true, everyTurns: 6 },
     outreach: [], outreachMuted: false,
   });
@@ -474,6 +475,9 @@ test('growth overview returns only active profiles and persona plus a trimmed ou
   assert.equal(overview.value.botId, 'alice');
   assert.equal(overview.value.profiles.length, 1);
   assert.equal(overview.value.profiles[0].text, 'Finish release verification');
+  assert.equal(overview.value.profiles[0].evidence, null);
+  assert.equal(overview.value.profileBudget.used, 'Finish release verification'.length);
+  assert.equal(overview.value.profileBudget.limit, 1375);
   assert.equal(overview.value.persona.length, 1);
   assert.equal(overview.value.persona[0].text, 'Lead with the conclusion');
   assert.equal(overview.value.outreach.length, 1);

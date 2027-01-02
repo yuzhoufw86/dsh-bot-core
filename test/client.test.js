@@ -279,13 +279,19 @@ test('normalizeBotSnapshot rejects malformed payloads and adminErrorText maps li
   // Growth wording describes Xiaoqiu's own experience and her own practice,
   // not a user-confirmed personality change or a generic memory label.
   assert.equal(MESSAGES.zh['admin.growth.moments'], '共同经历');
-  assert.equal(MESSAGES.zh['admin.growth.learning'], '小秋试探的做法');
-  assert.equal(MESSAGES.zh['admin.growth.confirmed'], '小秋认可的做法');
+  assert.equal(MESSAGES.zh['admin.growth.learning'], '试探中的做法');
+  assert.equal(MESSAGES.zh['admin.growth.confirmed'], '已认可的做法');
+  assert.doesNotMatch(MESSAGES.zh['admin.growth.hint'], /小秋/);
+  assert.doesNotMatch(MESSAGES.zh['admin.growth.response'], /小秋/);
+  assert.doesNotMatch(MESSAGES.zh['admin.growth.tentativeNote'], /小秋/);
+  assert.doesNotMatch(MESSAGES.en['admin.growth.hint'], /Xiaoqiu/);
+  assert.doesNotMatch(MESSAGES.en['admin.growth.learning'], /Xiaoqiu/);
   assert.equal(source.includes('共同记忆'), false);
   assert.equal(source.includes('试探中的小经验'), false);
   assert.equal(source.includes('用户认可的做法'), false);
   assert.match(source, /admin\.growth\.autoReflection/);
   assert.match(source, /'data-botcore-growth': 'auto-reflection'/);
+  assert.match(source, /'data-botcore-growth': 'auto-review'/);
   // The admin panel exposes workspace on both the create and edit forms, keeps
   // it out of no-op updates, and surfaces workspace conflicts inline.
   assert.match(source, /workspace: ''/);
@@ -403,7 +409,12 @@ const adminSnapshot = (bots = [
   deliveryTargets: { revision: 3, targets: { xiaoqiu: 'meeting-minutes-dm' } },
 });
 
-function createAdminHarness(snapshot = adminSnapshot(), language = 'zh') {
+function createAdminHarness(snapshot = adminSnapshot(), language = 'zh', growthData = {
+  profiles: [], persona: [], moments: [], reflections: [], outreachMuted: false,
+  profileBudget: { used: 0, limit: 1375, maxItems: 32 },
+  autoReflection: { enabled: true, everyTurns: 6 },
+  autoReview: { totalReviews: 2, totalProfileReviews: 2, totalProfileItems: 1, lastReviewAt: '2027-01-02T04:00:00.000Z', lastStatus: 'completed' },
+}) {
   const runtime = createHooksRuntime();
   const plugin = pluginWithReact(runtime.React);
   const { BotAdminPanel, MESSAGES } = spec.factory.__test;
@@ -413,7 +424,7 @@ function createAdminHarness(snapshot = adminSnapshot(), language = 'zh') {
     if (method === 'snapshot') return { ok: true, value: structuredClone(snapshot) };
     if (method === 'memories') return { ok: true, value: { items: [] } };
     if (method === 'growth') {
-      return { ok: true, value: { profiles: [], persona: [], moments: [], reflections: [], outreachMuted: false } };
+      return { ok: true, value: structuredClone(growthData) };
     }
     return { ok: true, value: structuredClone(snapshot) };
   };
@@ -453,6 +464,13 @@ test('Bot admin panel auto-selects the first Bot and keeps the overview free of 
   assert.deepEqual(tabs.map((tab) => tab.props['data-botcore-admin-tab']), ['overview', 'sessions', 'memory', 'growth', 'create', 'guide']);
   assert.equal(tabs[0].props['aria-selected'], true);
   assert.ok(tabs.every((tab) => tab.props.disabled === false));
+  assert.equal(tabs.filter((tab) => tab.props['aria-selected']).length, 1, 'only one tab is highlighted');
+  assert.match(tabs[0].props.style.borderColor, /brand-primary/);
+  assert.match(tabs[0].props.style.boxShadow, /brand-primary/);
+  assert.match(tabs[0].props.style.background, /color-mix/);
+  assert.match(tabs[1].props.style.border, /transparent/);
+  assert.doesNotMatch(tabs[1].props.style.color ?? '', /label-primary/);
+  assert.equal(tabs[1].props.style.boxShadow, undefined);
   const cards = findElements(first, (node) => node.props.bot?.id && typeof node.props.onSelect === 'function');
   assert.deepEqual(cards.map((card) => [card.props.bot.id, card.props.selected, card.props.bindingsCount]), [
     ['xiaoqiu', true, 1], ['xuanyin', false, 1],
@@ -514,7 +532,11 @@ test('each admin tab renders its intended workspace and empty states disable Bot
   assert.ok((await visitTab('guide')).includes(t('admin.usage.title')));
   assert.ok(textOf(element).includes(t('admin.plugins.title')));
   assert.ok((await visitTab('memory')).includes(t('admin.memory.title')));
-  assert.ok((await visitTab('growth')).includes(t('admin.growth.title')));
+  const growthText = await visitTab('growth');
+  assert.ok(growthText.includes(t('admin.growth.title')));
+  assert.ok(growthText.includes(`${t('admin.growth.autoReview')}: ${t('admin.growth.autoReview.completed')}`));
+  assert.ok(growthText.includes(`2 ${t('admin.growth.autoReview.profileReviews')}`));
+  assert.ok(growthText.includes(t('admin.growth.profile.empty')));
   assert.ok((await visitTab('overview')).includes(t('admin.edit.title')));
   assert.ok(textOf(element).includes(t('admin.control.title')));
 
@@ -533,6 +555,33 @@ test('each admin tab renders its intended workspace and empty states disable Bot
   cta[0].props.onClick();
   element = await settle(empty.render);
   assert.equal(findElements(element, (node) => node.props['data-botcore-admin-view'] === 'create').length, 1);
+});
+
+test('growth profile is grouped like a user profile with evidence and an independent character budget', async () => {
+  const growthData = {
+    profiles: [
+      { id: 'p1', text: '用户偏好先看结论，再看支撑数据。', category: 'preference', basis: 'stated', confidence: 1, evidence: '我偏好先看结论再看数据', updatedAt: '2026-01-02T04:00:00.000Z' },
+      { id: 'p2', text: '交易操作由用户本人执行。', category: 'boundary', basis: 'inferred', confidence: 0.55, evidence: '操作我来进行', updatedAt: '2026-01-02T04:01:00.000Z' },
+    ],
+    persona: [], moments: [], reflections: [], outreachMuted: false,
+    profileBudget: { used: 41, limit: 1375, maxItems: 32 },
+    autoReflection: { enabled: true, everyTurns: 6 },
+    autoReview: { totalReviews: 1, totalProfileReviews: 1, totalProfileItems: 2, lastReviewAt: '2026-01-02T04:00:00.000Z', lastStatus: 'completed' },
+  };
+  const harness = createAdminHarness(adminSnapshot(), 'zh', growthData);
+  let element = await settle(harness.render);
+  findElements(element, (node) => node.props['data-botcore-admin-tab'] === 'growth')[0].props.onClick();
+  element = await settle(harness.render);
+  const groups = findElements(element, (node) => node.props['data-botcore-profile-category']);
+  assert.deepEqual(groups.map((group) => group.props['data-botcore-profile-category']), ['preference', 'boundary']);
+  const text = textOf(element);
+  assert.match(text, /偏好/);
+  assert.match(text, /边界/);
+  assert.match(text, /用户明确表达/);
+  assert.match(text, /推断待验证/);
+  assert.match(text, /依据: 我偏好先看结论再看数据/);
+  assert.match(text, /画像已用 41\/1375 字 · 2 条画像/);
+  assert.equal(findElements(element, (node) => node.props['data-botcore-profile-budget'] === '41/1375').length, 1);
 });
 
 test('admin tabs support keyboard navigation, skip disabled tabs, and keep the current Bot in scope', async () => {

@@ -156,11 +156,22 @@ function publicGrowthOverview(botId, growth, growthConfig = {}) {
   const offers = Array.isArray(growth?.outreach?.offers) ? growth.outreach.offers : [];
   const reflections = Array.isArray(growth?.reflections) ? growth.reflections : [];
   const review = growth?.review ?? {};
+  const activeProfiles = active(growth?.profile);
+  const profileLimit = Number.isSafeInteger(growthConfig.maxProfileChars) && growthConfig.maxProfileChars > 0
+    ? growthConfig.maxProfileChars : 1375;
   return {
     botId,
-    profiles: active(growth?.profile).map((item) => ({
+    profiles: activeProfiles.map((item) => ({
       id: item.id, text: item.text, category: item.category, basis: item.basis, confidence: item.confidence,
+      evidence: typeof item.evidence === 'string' ? item.evidence : null,
+      seenCount: Number.isSafeInteger(item.seenCount) ? item.seenCount : 1,
+      updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : null,
     })),
+    profileBudget: {
+      used: activeProfiles.reduce((sum, item) => sum + String(item.text ?? '').length, 0),
+      limit: profileLimit,
+      maxItems: Number.isSafeInteger(growthConfig.maxProfileItems) ? growthConfig.maxProfileItems : 32,
+    },
     persona: active(growth?.persona).map((item) => ({ id: item.id, facet: item.facet, text: item.text })),
     moments: active(growth?.moments).map((item) => ({
       id: item.id, title: item.title, detail: item.detail, meaning: item.meaning ?? null, createdAt: item.createdAt,
@@ -175,6 +186,17 @@ function publicGrowthOverview(botId, growth, growthConfig = {}) {
       totalReflections: Number.isSafeInteger(review.totalReflections) ? review.totalReflections : 0,
       lastTurnAt: review.lastTurnAt ?? null, lastReflectionAt: review.lastReflectionAt ?? null,
     },
+    autoReview: (() => {
+      const state = growth?.autoReview ?? {};
+      const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+      return {
+        totalReviews: count(state.totalReviews),
+        totalProfileReviews: count(state.totalProfileReviews),
+        totalProfileItems: count(state.totalProfileItems),
+        lastReviewAt: typeof state.lastReviewAt === 'string' ? state.lastReviewAt : null,
+        lastStatus: typeof state.lastStatus === 'string' ? state.lastStatus : null,
+      };
+    })(),
     // Reflection is driven by the Bot's own turns, not an admin action or a
     // separate background model call. Surface the live cadence read-only so
     // the operator can tell whether automatic reflection is on and how often

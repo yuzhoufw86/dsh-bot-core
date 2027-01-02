@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -55,6 +55,28 @@ test('ownership lease is exclusive, generations are monotonic and old release ca
   assert.equal(ownershipStatus(root).active.ownerId, second.ownerId);
   second.release();
   assert.equal(ownershipStatus(root).highest, 2);
+  assert.equal(ownershipStatus(root).active, null);
+});
+
+test('an obsolete lower generation cannot resurrect after a newer generation releases', async (t) => {
+  const root = await tempRoot('ownership-obsolete');
+  const first = acquireOwnership(root);
+  assert.equal(first.generation, 1);
+  first.release();
+  const directory = join(root, '.botcore-owners');
+  await mkdir(directory, { recursive: true });
+  // A lower generation left behind without a release marker, whose old PID
+  // happens to be alive again as an unrelated OS process.
+  await writeFile(join(directory, `owner-${'0'.padStart(20, '0')}.json`), JSON.stringify({
+    schema: 1, generation: 0, ownerId: 'obsolete-owner', pid: process.pid,
+    hostname: await (await import('node:os')).hostname(), acquiredAt: new Date().toISOString(),
+  }));
+  assert.equal(ownershipStatus(root).highest, 1);
+  assert.equal(ownershipStatus(root).active, null, 'a stale lower generation is not the current owner');
+  const next = acquireOwnership(root);
+  assert.equal(next.generation, 2);
+  assert.equal(ownershipStatus(root).active.ownerId, next.ownerId);
+  next.release();
   assert.equal(ownershipStatus(root).active, null);
 });
 
